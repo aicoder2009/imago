@@ -1,0 +1,14 @@
+[
+  {"op": "select_object", "x": 70, "y": 10, "width": 418, "height": 386, "fill_holes": true,
+   "exclude": [[85, 310], [100, 335], [120, 355], [150, 376], [190, 392], [465, 310], [455, 335], [425, 360], [400, 376]]},
+  {"op": "mask", "layer": "L1"},
+  {"op": "deselect"},
+  {"op": "resize_canvas", "width": 1080, "height": 1080},
+  {"op": "add_fill", "name": "bg", "gradient": {"type": "radial", "stops": [
+    {"at": 0, "color": "#ffe6c4"}, {"at": 1, "color": "#d9803f"}]}},
+  {"op": "reorder", "layer": "bg", "to": "bottom"},
+  {"op": "transform", "layer": "L1", "width": 780, "align": "bottom", "margin": 60},
+  {"op": "set_effects", "layer": "L1", "shadow": {"dy": 24, "blur": 50}},
+  {"op": "add_text", "name": "headline", "text": "Slow mornings", "x": 540, "y": 80, "anchor": "top", "size": 125, "color": "#5a1f0c"},
+  {"op": "add_text", "name": "subline", "text": "Fresh espresso, every day until eleven", "x": 540, "y": 210, "anchor": "top", "size": 40, "color": "#5a1f0c"}
+]
