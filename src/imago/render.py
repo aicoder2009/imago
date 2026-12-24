@@ -10,9 +10,9 @@ import cv2
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
+from . import develop, pixels
 from . import geometry as geo
 from . import model as m
-from . import pixels
 from .text import draw_text
 
 
@@ -195,9 +195,27 @@ def layer_bounds(layer: m.Layer, asset) -> geo.Box | None:
 class Renderer:
     """Renders states whose assets live in one project. Finished composites are cached."""
 
-    def __init__(self, asset):
-        self.asset = asset
+    def __init__(self, asset, linear):
+        self.asset = asset  # Loads stored pixels or a mask by name.
+        self.linear = linear  # Loads a photo as linear light.
+        self._photos: OrderedDict[str, Image.Image] = OrderedDict()
         self._cache: OrderedDict[str, Image.Image] = OrderedDict()
+
+    def photo(self, content: m.Raster) -> Image.Image:
+        """A raster layer's picture with its develop settings applied."""
+        if content.untouched:
+            return self.asset(content.asset).convert("RGBA")
+        key = content.model_dump_json()
+        if key not in self._photos:
+            rgb = develop.develop(self.linear(content.asset), content, self.asset)
+            image = Image.fromarray(np.rint(rgb * 255).astype(np.uint8)).convert("RGBA")
+            if content.raw is None:
+                image.putalpha(self.asset(content.asset).convert("RGBA").getchannel("A"))
+            self._photos[key] = image
+            while len(self._photos) > 3:
+                self._photos.popitem(last=False)
+        self._photos.move_to_end(key)
+        return self._photos[key]
 
     def layer_pixels(self, layer: m.Layer, w: int, h: int) -> Image.Image:
         """One layer's own pixels on the canvas: content, filters and mask, without blend or opacity."""
@@ -205,7 +223,7 @@ class Renderer:
         matrix = geo.mat(layer.matrix)
         match c:
             case m.Raster():
-                image = _place(self.asset(c.asset).convert("RGBA"), matrix, (w, h))
+                image = _place(self.photo(c), matrix, (w, h))
             case m.Shape():
                 k = min(max(geo.mean_scale(matrix, local_box(c)), 0.05), 50)
                 drawn, to_local = _draw_shape(c, k)
@@ -234,6 +252,8 @@ class Renderer:
             self._cache.move_to_end(key)
             return self._cache[key]
         w, h = state.width, state.height
+        if (single := lone_photo(state)) is not None:
+            return self._keep(key, self.layer_pixels(single, w, h))
         rgb = np.zeros((h, w, 3), np.float32)
         alpha = np.zeros((h, w, 1), np.float32)
         for base, clipped in clip_groups(state.layers):
@@ -251,10 +271,13 @@ class Renderer:
             _over(rgb, alpha, image, base.blend, strength)
         out = np.concatenate([rgb, alpha], -1)
         result = Image.fromarray(np.round(np.clip(out, 0, 1) * 255).astype(np.uint8))
-        self._cache[key] = result
+        return self._keep(key, result)
+
+    def _keep(self, key: str, image: Image.Image) -> Image.Image:
+        self._cache[key] = image
         while len(self._cache) > 4:
             self._cache.popitem(last=False)
-        return result
+        return image
 
     def _clip(self, image: Image.Image, clipped: list[m.Layer]) -> Image.Image:
         """Paint layers into the base layer's shape. The base's alpha never changes."""
@@ -323,6 +346,15 @@ def _over(rgb: np.ndarray, alpha: np.ndarray, image: Image.Image, mode: str, opa
     co = (a_s * mixed + (1 - a_s) * ab * cb) / np.maximum(ao, 1e-6)
     rgb[area] = np.where(ao > 0, co, 0)
     alpha[area] = ao
+
+
+def lone_photo(state: m.State) -> m.Layer | None:
+    """The only visible layer, if it is a picture that needs no compositing."""
+    seen = [x for x in state.layers if x.visible]
+    if len(seen) != 1 or not isinstance(seen[0].content, m.Raster):
+        return None
+    x = seen[0]
+    return x if x.opacity == 100 and not (x.shadow or x.outline) else None
 
 
 def clip_groups(layers: list[m.Layer]) -> list[tuple[m.Layer, list[m.Layer]]]:

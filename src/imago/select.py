@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 from . import model as m
 from .errors import ImagoError
@@ -38,6 +38,22 @@ def by_color(image: Image.Image, seed: tuple[int, int] | None, color, tolerance:
         match = (labels == labels[seed[1], seed[0]]).astype(np.uint8)
     # A one-pixel soft edge hides the staircase a hard threshold leaves.
     return Image.fromarray(cv2.GaussianBlur(match * 255, (3, 3), 0))
+
+
+def by_tone(image: Image.Image, low: int, high: int, softness: float) -> Image.Image:
+    tone = np.asarray(image.convert("L"), np.float32)
+    outside = np.maximum(np.maximum(low - tone, tone - high), 0)
+    share = 1 - outside / softness if softness else (outside == 0).astype(np.float32)
+    mask = np.rint(np.clip(share, 0, 1) * 255).astype(np.uint8)
+    return ImageChops.multiply(Image.fromarray(mask), image.getchannel("A"))
+
+
+def fade(size: tuple[int, int], start: m.Point, end: m.Point) -> Image.Image:
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    x = np.arange(size[0], dtype=np.float32)[None, :] + 0.5 - start[0]
+    y = np.arange(size[1], dtype=np.float32)[:, None] + 0.5 - start[1]
+    t = np.clip(1 - (x * dx + y * dy) / (dx * dx + dy * dy), 0, 1)
+    return Image.fromarray(np.rint(t * t * (3 - 2 * t) * 255).astype(np.uint8))
 
 
 def by_object(image: Image.Image, box, include: list, exclude: list, fill_holes: bool) -> Image.Image:

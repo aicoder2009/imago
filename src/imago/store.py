@@ -12,12 +12,16 @@ import io
 import json
 import os
 import re
+import shutil
 from collections import OrderedDict
+from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageCms, ImageOps
 from pydantic import ValidationError
 
+from . import develop, raw
 from . import model as m
 from .errors import ImagoError
 from .render import Renderer
@@ -72,6 +76,41 @@ def read_image(path: Path) -> Image.Image:
     return image
 
 
+@dataclass
+class Photo:
+    """A picture read from a file, on its way into a project."""
+
+    path: Path
+    width: int
+    height: int
+    pixels: Image.Image | None = None
+    linear: np.ndarray | None = None
+    shot: m.Shot | None = None
+
+
+def read_photo(path: Path) -> Photo:
+    if raw.is_raw(path):
+        linear = raw.decode(path)
+        return Photo(path, linear.shape[1], linear.shape[0], linear=linear, shot=raw.describe(path, linear))
+    pixels = read_image(path)
+    return Photo(path, pixels.width, pixels.height, pixels=pixels)
+
+
+def store_photo(project: Path, photo: Photo) -> m.Raster:
+    """Copy a photo into a project. RAW files are kept byte for byte."""
+    size = {"width": photo.width, "height": photo.height}
+    if photo.pixels:
+        return m.Raster(asset=write_asset(project, photo.pixels), **size)
+    with photo.path.open("rb") as f:
+        name = f"{hashlib.file_digest(f, 'sha256').hexdigest()}.raw"
+    file = project / "assets" / name
+    if not file.exists():
+        temp = file.with_name(f".{name}.{os.getpid()}.tmp")
+        shutil.copyfile(photo.path, temp)
+        os.replace(temp, file)
+    return m.Raster(asset=name, raw=photo.shot, develop=develop.raw_defaults(photo.shot.iso), **size)
+
+
 def _write(path: Path, data: str) -> None:
     temp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     temp.write_text(data, encoding="utf-8")
@@ -92,22 +131,31 @@ class Project:
     def __init__(self, path: Path):
         self.path = path
         self._assets: OrderedDict[str, Image.Image] = OrderedDict()
-        self.renderer = Renderer(self.asset)
+        self._linear: OrderedDict[str, np.ndarray] = OrderedDict()
+        self.renderer = Renderer(self.asset, self.linear)
         self.reload()
 
     @classmethod
-    def create(cls, path: Path, state: m.State, label: str, picture: Image.Image | None = None) -> Project:
+    def create(cls, path: Path, state: m.State, label: str, photo: Photo | None = None) -> Project:
         """Start a project, optionally with a picture as its first layer."""
         for sub in ("states", "assets"):
             (path / sub).mkdir(parents=True, exist_ok=True)
-        if picture:
-            content = m.Raster(asset=write_asset(path, picture), width=picture.width, height=picture.height)
-            state.layers.append(m.Layer(id="L1", name="photo", content=content))
+        if photo:
+            state.layers.append(m.Layer(id="L1", name="photo", content=store_photo(path, photo)))
             state.next_id = 2
         _write(path / "states/1.json", state.model_dump_json())
         index = {"format": FORMAT, "cursor": 0, "next_step": 2, "steps": [{"step": 1, "label": label}]}
         _write(path / "project.json", json.dumps(index, indent=1))
-        return cls(path)
+        project = cls(path)
+        if photo and photo.linear is not None:
+            project._keep_linear(state.layers[0].content.asset, photo.linear)
+        return project
+
+    def add_photo(self, photo: Photo) -> m.Raster:
+        content = store_photo(self.path, photo)
+        if photo.linear is not None:
+            self._keep_linear(content.asset, photo.linear)
+        return content
 
     def reload(self) -> None:
         """Pick up steps written by another process."""
@@ -138,6 +186,22 @@ class Project:
                 raise ImagoError(f"the project is missing pixel data ({name[:12]}...)") from None
         self._assets.move_to_end(name)
         return self._assets[name]
+
+    def linear(self, name: str) -> np.ndarray:
+        """A stored photo as linear light: decoded from RAW, or converted from finished pixels."""
+        if name not in self._linear:
+            if name.endswith(".raw"):
+                self._keep_linear(name, raw.decode(self.path / "assets" / name))
+            else:
+                self._keep_linear(name, develop.from_srgb(self.asset(name)))
+        self._linear.move_to_end(name)
+        return self._linear[name]
+
+    def _keep_linear(self, name: str, pixels: np.ndarray) -> None:
+        # These are the largest things in memory, about 12 bytes per pixel.
+        self._linear[name] = pixels
+        while len(self._linear) > 1 and sum(p.size for p in self._linear.values()) > 100_000_000:
+            self._linear.popitem(last=False)
 
     def _remember(self, name: str, image: Image.Image) -> None:
         self._assets[name] = image

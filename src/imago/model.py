@@ -8,7 +8,7 @@ from PIL import ImageColor
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 IDENTITY = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
-MAX_PIXELS = 50_000_000
+MAX_PIXELS = 65_000_000
 MAX_SIDE = 20_000
 
 
@@ -39,6 +39,7 @@ Percent = Annotated[float, Field(ge=-100, le=100)]
 Byte = Annotated[int, Field(ge=0, le=255)]
 Side = Annotated[int, Field(ge=1, le=MAX_SIDE)]
 Asset = Annotated[str, Field(pattern=r"^[0-9a-f]{64}\.png$")]
+Source = Annotated[str, Field(pattern=r"^[0-9a-f]{64}\.(png|raw)$")]
 Blend = Literal[
     "normal", "multiply", "screen", "overlay", "soft_light", "hard_light", "darken", "lighten",
     "color_dodge", "color_burn", "difference", "add", "color", "luminosity",
@@ -166,14 +167,102 @@ class Noise(Strict):
 Filter = Annotated[GaussianBlur | Sharpen | Pixelate | Noise, Field(discriminator="type")]
 
 
+# --- Developing: what Lightroom does to a photo ------------------------------------------------
+
+
+class LocalSettings(Strict):
+    """Settings that work on a whole photo or, as an offset, on part of it."""
+
+    exposure: float = Field(0, ge=-5, le=5, description="stops")
+    contrast: Percent = 0
+    highlights: Percent = Field(0, description="negative recovers bright areas")
+    shadows: Percent = Field(0, description="positive opens dark areas")
+    whites: Percent = 0
+    blacks: Percent = Field(0, description="negative deepens black")
+    temperature: Percent = Field(0, description="offset from the white balance as shot; positive is warmer")
+    tint: Percent = Field(0, description="positive is more magenta, negative more green")
+    vibrance: Percent = 0
+    saturation: Percent = 0
+    texture: Percent = Field(0, description="fine detail")
+    clarity: Percent = Field(0, description="midtone contrast")
+    dehaze: Percent = 0
+    sharpening: float = Field(0, ge=-150, le=150)
+    noise_reduction: Percent = Field(0, description="smooths grain")
+
+
+HueName = Literal["red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta"]
+
+
+class ColorShift(Strict):
+    hue: Percent = Field(0, description="toward the neighboring color; 100 is 30 degrees")
+    saturation: Percent = 0
+    luminance: Percent = 0
+
+
+class Tone(Strict):
+    hue: float = Field(ge=0, le=360)
+    saturation: float = Field(ge=0, le=100)
+
+
+class Grading(Strict):
+    shadows: Tone | None = None
+    midtones: Tone | None = None
+    highlights: Tone | None = None
+
+
+class Develop(LocalSettings):
+    color_noise: float = Field(0, ge=0, le=100, description="removes colored speckles")
+    vignette: Percent = Field(0, description="negative darkens the corners")
+    black_white: bool = False
+    curve: list[Annotated[list[Byte], Field(min_length=2, max_length=2)]] | None = Field(
+        None, min_length=2, description="tone curve as [input, output] pairs, 0-255"
+    )
+    color_mix: dict[HueName, ColorShift] = Field({}, description="shift one color range")
+    grading: Grading | None = Field(None, description="tint shadows, midtones or highlights")
+
+    @model_validator(mode="after")
+    def _distinct(self):
+        if self.curve and len({p[0] for p in self.curve}) != len(self.curve):
+            raise ValueError("curve: each input value may appear once")
+        return self
+
+
+class LocalAdjustment(Strict):
+    id: str
+    name: str
+    mask: Asset
+    settings: LocalSettings
+
+
+class Shot(Strict):
+    """What a RAW file says about itself, and how to start rendering it."""
+
+    camera: str = ""
+    lens: str = ""
+    iso: int | None = None
+    shutter: str | None = None
+    aperture: float | None = None
+    focal_length: float | None = None
+    taken: str | None = None
+    kelvin: int | None = None
+    baseline: float = Field(0, description="stops that match the brightness of the camera's own JPEG")
+
+
 # --- Layer content ---------------------------------------------------------------------------
 
 
 class Raster(Strict):
     kind: Literal["raster"] = "raster"
-    asset: Asset
+    asset: Source
     width: int
     height: int
+    raw: Shot | None = None
+    develop: Develop = Develop()
+    local: list[LocalAdjustment] = []
+
+    @property
+    def untouched(self) -> bool:
+        return self.raw is None and not self.local and self.develop == Develop()
 
 
 class TextFields(Strict):

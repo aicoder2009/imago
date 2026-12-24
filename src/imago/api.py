@@ -3,20 +3,29 @@
 from __future__ import annotations
 
 import io
+import os
+import tempfile
 from pathlib import Path
 from typing import Any, Literal
 
-from PIL import Image, ImageCms
+import cv2
+import numpy as np
+from PIL import Image, ImageCms, ImageOps
 from pydantic import ValidationError
 
 from . import model as m
-from . import view
+from . import raw, view
+from .develop import chosen_settings, develop
 from .errors import ImagoError
 from .ops import Editor, explain, parse_ops, run_ops
-from .render import layer_bounds
-from .store import Project, Workspace, read_image
+from .render import layer_bounds, lone_photo
+from .store import Project, Workspace, read_photo
 
+PICTURES = {".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff"} | raw.EXTENSIONS
 FORMATS = {".png": "PNG", ".jpg": "JPEG", ".jpeg": "JPEG", ".webp": "WEBP", ".tif": "TIFF", ".tiff": "TIFF"}
+
+
+BATCH_LIMIT = 40
 
 
 class Imago:
@@ -47,10 +56,10 @@ class Imago:
                 if background:
                     raise ImagoError("background is for empty canvases; use add_fill and reorder instead")
                 source = self.workspace.resolve(image)
-                pixels = read_image(source)
-                state = m.State(width=pixels.width, height=pixels.height)
+                photo = read_photo(source)
+                state = m.State(width=photo.width, height=photo.height)
             else:
-                pixels = None
+                photo = None
                 state = m.State(width=width, height=height)
                 if background:
                     fill = m.Fill(color=background)
@@ -59,11 +68,93 @@ class Imago:
         except ValidationError as e:
             raise ImagoError(explain(e)) from None
         self._open.pop(path, None)
-        created = Project.create(
-            path, state, f"open {source.name}" if image else f"new {width}x{height} canvas", pixels
-        )
+        created = Project.create(path, state, f"open {source.name}" if image else f"new {width}x{height} canvas", photo)
         self._open[path] = created
         return {"project": str(path), **view.describe(created)}
+
+    def browse(self, folder: str = ".", offset: int = 0, limit: int = 24) -> tuple[dict, Image.Image | None]:
+        """List the photos in a folder, with camera facts and thumbnails."""
+        where = self.workspace.resolve(folder)
+        if not where.is_dir():
+            raise ImagoError(f"'{folder}' is not a folder")
+        files = sorted(p for p in where.iterdir() if p.suffix.lower() in PICTURES and p.is_file())
+        listing, thumbs = [], []
+        for path in files[offset : offset + limit]:
+            facts, thumb = _peek(path, self.workspace)
+            listing.append({"file": path.name, **{k: v for k, v in facts.items() if v}})
+            thumbs.append((path.name, thumb))
+        info = {"folder": str(where), "photos": len(files), "showing": listing}
+        if offset + limit < len(files):
+            info["next_offset"] = offset + limit
+        info["projects"] = sorted(p.name for p in where.iterdir() if (p / "project.json").is_file())
+        return info, view.contact_sheet(thumbs) if thumbs else None
+
+    def batch(
+        self,
+        images: list[str],
+        output: str,
+        ops: list[Any] | None = None,
+        look_from: str | None = None,
+        format: str = "jpg",
+        quality: int = 92,
+        width: int | None = None,
+        height: int | None = None,
+        overwrite: bool = False,
+    ) -> tuple[dict, Image.Image | None]:
+        """Give many photos the same edits and export each one."""
+        steps = list(ops or [])
+        if look_from:
+            photo = next((x for x in self.project(look_from).state.layers if isinstance(x.content, m.Raster)), None)
+            if photo is None:
+                raise ImagoError(f"'{look_from}' has no photo to copy settings from")
+            steps.insert(0, {"op": "develop", "settings": chosen_settings(photo.content)})
+        if not steps:
+            raise ImagoError("give ops, look_from, or both")
+        parse_ops(steps)
+        if f".{format}" not in FORMATS:
+            raise ImagoError(f"unknown format '{format}'; use one of {', '.join(f[1:] for f in FORMATS)}")
+        files = self._find(images)
+        if len(files) > BATCH_LIMIT:
+            raise ImagoError(f"that matches {len(files)} photos; do at most {BATCH_LIMIT} per call")
+        target = self.workspace.resolve(output)
+        stems = [f.stem for f in files]
+        done, failed, thumbs = [], [], []
+        for path in files:
+            name = path.stem if stems.count(path.stem) == 1 else f"{path.stem}-{path.suffix[1:].lower()}"
+            out = target / f"{name}.{format}"
+            try:
+                if out.exists() and not overwrite:
+                    raise ImagoError(f"'{out.name}' already exists; pass overwrite=true to replace it")
+                with tempfile.TemporaryDirectory() as scratch:
+                    room = Workspace([Path(scratch)])
+                    photo = read_photo(path)
+                    p = Project.create(
+                        room.roots[0] / "p", m.State(width=photo.width, height=photo.height), "open", photo
+                    )
+                    editor = Editor(p, self.workspace)
+                    run_ops(editor, parse_ops(steps))
+                    result = p.render(editor.state)
+                    written = _save(result, out, quality, width, height, "#ffffff")
+                done.append({"from": path.name, "to": out.name, "size": written["size"]})
+                thumbs.append((out.name, view.fit_to(result, 600)))
+            except ImagoError as e:
+                failed.append({"from": path.name, "error": str(e)})
+        info = {"folder": str(target), "exported": done, **({"failed": failed} if failed else {})}
+        return info, view.contact_sheet(thumbs) if thumbs else None
+
+    def _find(self, patterns: list[str]) -> list[Path]:
+        """Expand file names and patterns such as shoot/*.CR3, in order and without repeats."""
+        found: dict[Path, None] = {}
+        for pattern in patterns:
+            folder, name = os.path.split(pattern)
+            where = self.workspace.resolve(folder or ".")
+            wild = any(c in name for c in "*?[")
+            matches = sorted(where.glob(name)) if wild and where.is_dir() else [where / name]
+            matches = [p for p in matches if p.suffix.lower() in PICTURES] if wild else matches
+            if not matches:
+                raise ImagoError(f"no photos match '{pattern}'")
+            found |= dict.fromkeys(self.workspace.resolve(str(p)) for p in matches)
+        return list(found)
 
     def inspect(self, project: str) -> dict:
         return view.describe(self.project(project))
@@ -191,6 +282,7 @@ class Imago:
         layers: list[str] | None = None,
         background: str = "#ffffff",
         overwrite: bool = False,
+        bits: Literal[8, 16] = 8,
     ) -> dict:
         p = self.project(project)
         target = self.workspace.resolve(path)
@@ -202,36 +294,99 @@ class Imago:
         if not 1 <= quality <= 100:
             raise ImagoError("quality is 1 to 100")
         state = Editor(p, self.workspace).isolated(layers) if layers else p.state
-        image = p.render(state)
-        if width or height:
-            k = min(s / o for s, o in ((width, image.width), (height, image.height)) if s)
-            size = max(1, round(image.width * k)), max(1, round(image.height * k))
-            if size[0] * size[1] > m.MAX_PIXELS or k <= 0:
-                raise ImagoError("the export size is out of range")
-            image = image.convert("RGBa").resize(size, Image.Resampling.LANCZOS).convert("RGBA")
-        opaque = image.getchannel("A").getextrema()[0] == 255
-        notes = []
-        if kind == "JPEG" and not opaque:
-            try:
-                base = Image.new("RGBA", image.size, m.rgba(background)[:3] + (255,))
-            except ValueError:
-                raise ImagoError(f"'{background}' is not a color") from None
-            image = Image.alpha_composite(base, image)
-            notes.append(f"JPEG has no transparency; transparent areas were filled with {background}")
-            opaque = True
-        if opaque:
-            image = image.convert("RGB")
-        options: dict = {"icc_profile": ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()}
-        if kind in ("JPEG", "WEBP"):
-            options["quality"] = quality
-        if kind == "JPEG" and quality >= 90:
-            options["subsampling"] = 0
-        target.parent.mkdir(parents=True, exist_ok=True)
-        data = io.BytesIO()
-        image.save(data, kind, **options)
-        target.write_bytes(data.getvalue())
-        out = {"path": str(target), "size": list(image.size), "bytes": len(data.getvalue()), "transparency": not opaque}
-        return out | ({"warnings": notes} if notes else {})
+        if bits == 16:
+            return _export_16_bit(p, state, target, width, height)
+        return _save(p.render(state), target, quality, width, height, background)
+
+
+def _peek(path: Path, workspace: Workspace) -> tuple[dict, Image.Image | None]:
+    """Facts and a thumbnail, without fully decoding the photo. Unreadable files are listed as such."""
+    try:
+        path = workspace.resolve(str(path))
+        if raw.is_raw(path):
+            return raw.peek(path)
+        with Image.open(path) as image:
+            size, exif = image.size, image.getexif()
+            if size[0] * size[1] > m.MAX_PIXELS:
+                return {"size": list(size), "error": "too large to open"}, None
+            image.draft("RGB", (600, 600))
+            thumb = ImageOps.exif_transpose(image)
+            thumb.thumbnail((600, 600))
+            turned = exif.get(0x0112, 1) >= 5
+            return {**raw.exif_facts(exif), "size": list(size[::-1] if turned else size)}, thumb.convert("RGBA")
+    except (ImagoError, OSError, ValueError, SyntaxError) as e:
+        return {"error": str(e)}, None
+
+
+def _save(
+    image: Image.Image, target: Path, quality: int, width: int | None, height: int | None, background: str
+) -> dict:
+    """Encode a finished picture."""
+    kind = FORMATS[target.suffix.lower()]
+    if width or height:
+        k = min(s / o for s, o in ((width, image.width), (height, image.height)) if s)
+        size = max(1, round(image.width * k)), max(1, round(image.height * k))
+        if size[0] * size[1] > m.MAX_PIXELS or k <= 0:
+            raise ImagoError("the export size is out of range")
+        image = image.convert("RGBa").resize(size, Image.Resampling.LANCZOS).convert("RGBA")
+    opaque = image.getchannel("A").getextrema()[0] == 255
+    notes = []
+    if kind == "JPEG" and not opaque:
+        try:
+            base = Image.new("RGBA", image.size, m.rgba(background)[:3] + (255,))
+        except ValueError:
+            raise ImagoError(f"'{background}' is not a color") from None
+        image = Image.alpha_composite(base, image)
+        notes.append(f"JPEG has no transparency; transparent areas were filled with {background}")
+        opaque = True
+    if opaque:
+        image = image.convert("RGB")
+    options: dict = {"icc_profile": ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()}
+    if kind in ("JPEG", "WEBP"):
+        options["quality"] = quality
+    if kind == "JPEG" and quality >= 90:
+        options["subsampling"] = 0
+    target.parent.mkdir(parents=True, exist_ok=True)
+    data = io.BytesIO()
+    image.save(data, kind, **options)
+    target.write_bytes(data.getvalue())
+    out = {"path": str(target), "size": list(image.size), "bytes": len(data.getvalue()), "transparency": not opaque}
+    return out | ({"warnings": notes} if notes else {})
+
+
+def _export_16_bit(p: Project, state: m.State, target: Path, width: int | None, height: int | None) -> dict:
+    """Write a developed photo with full tonal precision, skipping the 8-bit compositor."""
+    if target.suffix.lower() not in (".tif", ".tiff", ".png"):
+        raise ImagoError("16-bit export needs .tif or .png")
+    layer = lone_photo(state)
+    simple = (
+        layer
+        and not (layer.mask or layer.filters)
+        and layer.matrix[:2] == [1, 0]
+        and layer.matrix[3:5] == [0, 1]
+        and all(float(v).is_integer() for v in layer.matrix)
+    )
+    if simple:
+        c = layer.content
+        x, y = round(-layer.matrix[2]), round(-layer.matrix[5])
+        simple = x >= 0 and y >= 0 and x + state.width <= c.width and y + state.height <= c.height
+        simple = simple and (c.raw or p.asset(c.asset).convert("RGBA").getchannel("A").getextrema()[0] == 255)
+    if not simple:
+        raise ImagoError("16-bit export works on one developed and optionally cropped photo; other layers are 8-bit")
+    rgb = develop(p.linear(c.asset), c, p.asset)[y : y + state.height, x : x + state.width]
+    if width or height:
+        k = min(s / o for s, o in ((width, state.width), (height, state.height)) if s)
+        if k > 1:
+            raise ImagoError("16-bit export does not enlarge; leave out width and height")
+        size = max(1, round(state.width * k)), max(1, round(state.height * k))
+        rgb = cv2.resize(rgb, size, interpolation=cv2.INTER_AREA)
+    ok, data = cv2.imencode(target.suffix, np.rint(rgb[..., ::-1] * 65535).astype(np.uint16))
+    if not ok:
+        raise ImagoError("could not encode the 16-bit file")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data.tobytes())
+    out = {"path": str(target), "size": [rgb.shape[1], rgb.shape[0]], "bytes": len(data), "transparency": False}
+    return out | {"bits": 16, "color_space": "sRGB"}
 
 
 def _label(ops: list) -> str:

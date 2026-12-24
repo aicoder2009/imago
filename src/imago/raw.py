@@ -1,0 +1,166 @@
+"""Read camera RAW files into linear light."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import struct
+from pathlib import Path
+
+import numpy as np
+import rawpy
+from PIL import ExifTags, Image, ImageOps
+
+from . import develop
+from . import model as m
+from .errors import ImagoError
+
+EXTENSIONS = {
+    ".3fr", ".arw", ".cr2", ".cr3", ".crw", ".dcr", ".dng", ".erf", ".fff", ".iiq", ".kdc", ".mef", ".mos", ".mrw",
+    ".nef", ".nrw", ".orf", ".pef", ".raf", ".raw", ".rw2", ".rwl", ".sr2", ".srf", ".srw", ".x3f",
+}  # fmt: skip
+SRGB_TO_XYZ = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]])
+Tag = ExifTags.Base
+IFD = ExifTags.IFD
+
+
+def is_raw(path: Path) -> bool:
+    return path.suffix.lower() in EXTENSIONS
+
+
+@contextlib.contextmanager
+def _opened(path: Path):
+    try:
+        with rawpy.imread(str(path)) as raw:
+            yield raw
+    except FileNotFoundError:
+        raise ImagoError(f"no file at '{path}'") from None
+    except (rawpy.LibRawError, OSError) as e:
+        if not path.exists():
+            raise ImagoError(f"no file at '{path}'") from None
+        reason = e.args[0].decode() if e.args and isinstance(e.args[0], bytes) else e
+        raise ImagoError(f"cannot read '{path.name}' as a RAW photo: {reason}") from None
+
+
+def decode(path: Path) -> np.ndarray:
+    """Demosaic to linear Rec. 2020, float32, balanced as shot. 1.0 is where the sensor clips;
+    red and blue can go above it, which is the headroom that highlight recovery uses."""
+    with _opened(path) as raw:
+        size = raw.sizes
+        if size.width * size.height > m.MAX_PIXELS:
+            raise ImagoError(f"this RAW photo is over the {m.MAX_PIXELS // 10**6} MP limit")
+        wb = _as_shot(raw)
+        pixels = raw.postprocess(
+            gamma=(1, 1),
+            no_auto_bright=True,
+            output_bps=16,
+            user_wb=wb,
+            output_color=rawpy.ColorSpace.Rec2020,
+            highlight_mode=rawpy.HighlightMode.Blend,
+        )
+    used = [v for v in wb if v > 0]
+    # With highlights kept, LibRaw scales the strongest channel to fit, so undo that.
+    out = pixels.astype(np.float32)
+    out *= max(used) / min(used) / 65535
+    return out
+
+
+def _as_shot(raw) -> list[float]:
+    wb = [float(v) for v in raw.camera_whitebalance]
+    if min(wb[:3]) <= 0:
+        wb = [float(v) for v in raw.daylight_whitebalance]
+    if min(wb[:3]) <= 0:
+        return [1.0, 1.0, 1.0, 1.0]
+    return [*wb[:3], wb[3] if wb[3] > 0 else wb[1]]
+
+
+def _kelvin(raw) -> int | None:
+    """Color temperature of the light, from the camera's white balance and color matrix (McCamy)."""
+    matrix = np.array(raw.rgb_xyz_matrix, float)[:3]
+    light = 1 / np.array(_as_shot(raw)[:3])
+    if matrix.any():
+        xyz = np.linalg.pinv(matrix) @ light
+    elif np.array(raw.color_matrix).any():
+        # DNG files bring their own matrix, from daylight-balanced sensor color to linear sRGB.
+        balanced = light * np.array(raw.daylight_whitebalance[:3], float)
+        xyz = SRGB_TO_XYZ @ np.array(raw.color_matrix, float)[:3, :3] @ balanced
+    else:
+        return None
+    x, y = xyz[0] / xyz.sum(), xyz[1] / xyz.sum()
+    n = (x - 0.3320) / (0.1858 - y)
+    k = 449 * n**3 + 3525 * n**2 + 6823.3 * n + 5520.33
+    return round(k / 50) * 50 if 1500 < k < 25000 else None
+
+
+def _thumbnail(raw) -> Image.Image | None:
+    """The JPEG the camera stored next to the sensor data, upright."""
+    try:
+        thumb = raw.extract_thumb()
+    except rawpy.LibRawError:
+        return None
+    if thumb.format == rawpy.ThumbFormat.JPEG:
+        try:
+            image = Image.open(io.BytesIO(thumb.data))
+            image.draft("RGB", (600, 600))  # Often full size, and nobody needs that much here.
+            image.load()
+        except OSError:
+            return None
+        return ImageOps.exif_transpose(image)
+    if thumb.format == rawpy.ThumbFormat.BITMAP:
+        return Image.fromarray(thumb.data)
+    return None
+
+
+def _text(value) -> str:
+    return str(value or "").replace("\0", "").strip()
+
+
+def exif_facts(exif: Image.Exif) -> dict:
+    """The camera facts worth showing, from any picture's EXIF."""
+    detail = exif.get_ifd(IFD.Exif)
+    maker, model = _text(exif.get(Tag.Make)), _text(exif.get(Tag.Model))
+    camera = model if model.lower().startswith(maker.lower().split(" ")[0]) else f"{maker} {model}".strip()
+    return {"camera": camera, "lens": _text(detail.get(Tag.LensModel)), "taken": _text(exif.get(Tag.DateTime)) or None}
+
+
+def _shutter(seconds: float) -> str | None:
+    if not seconds or seconds <= 0:
+        return None
+    return f"1/{round(1 / seconds)}" if seconds < 0.4 else f"{seconds:.3g}s"
+
+
+def _facts(raw, thumb: Image.Image | None, path: Path) -> dict:
+    facts = {"camera": "", "lens": _text(raw.lens.model), "taken": None}
+    # Most RAW files are TIFFs at heart, with the camera facts near the start.
+    with contextlib.suppress(OSError, ValueError, SyntaxError, struct.error), path.open("rb") as f:
+        header = f.read(1 << 20)
+        if header[:2] in (b"II", b"MM"):
+            exif = Image.Exif()
+            exif.load(b"Exif\0\0" + header)
+            facts |= {k: v for k, v in exif_facts(exif).items() if v}
+    if thumb and not facts["camera"]:
+        facts |= {k: v for k, v in exif_facts(thumb.getexif()).items() if v}
+    shot = raw.other
+    if shot.timestamp:
+        facts["taken"] = shot.timestamp.isoformat(sep=" ")
+    return facts | {
+        "iso": round(shot.iso_speed) or None,
+        "shutter": _shutter(shot.shutter_speed),
+        "aperture": round(shot.aperture, 1) or None,
+        "focal_length": round(shot.focal_length, 1) or None,
+    }
+
+
+def peek(path: Path) -> tuple[dict, Image.Image | None]:
+    """Facts and the camera's own preview, without decoding the sensor data."""
+    with _opened(path) as raw:
+        thumb = _thumbnail(raw)
+        size = raw.sizes
+        w, h = (size.height, size.width) if size.flip in (5, 6) else (size.width, size.height)
+        return {**_facts(raw, thumb, path), "size": [w, h]}, thumb
+
+
+def describe(path: Path, linear: np.ndarray) -> m.Shot:
+    with _opened(path) as raw:
+        thumb = _thumbnail(raw)
+        return m.Shot(**_facts(raw, thumb, path), kelvin=_kelvin(raw), baseline=develop.match_brightness(linear, thumb))

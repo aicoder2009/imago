@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "imago-editor"
 version = "0.1.0"
-description = "A layered, non-destructive image editor operated by AI agents over MCP"
+description = "Lightroom and Photoshop for AI agents: RAW developing and layered image editing over MCP"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -14,6 +14,7 @@ dependencies = [
   "opencv-python-headless>=5.0,<6",
   "pillow>=13.0,<14",
   "pydantic>=2.12,<3",
+  "rawpy>=0.25",
 ]
 
 [project.scripts]
@@ -24,6 +25,9 @@ dev = ["pytest>=8", "ruff>=0.14"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/imago"]
+
+[tool.pytest.ini_options]
+pythonpath = ["tests"]
 
 [tool.ruff]
 line-length = 120

@@ -14,12 +14,12 @@ import numpy as np
 from PIL import Image, ImageChops, ImageFilter, ImageOps
 from pydantic import Field, TypeAdapter, ValidationError, model_validator
 
+from . import develop, select
 from . import geometry as geo
 from . import model as m
-from . import select
 from .errors import ImagoError
 from .render import layer_outline, local_box
-from .store import Project, Workspace, read_image
+from .store import Project, Workspace, read_photo
 from .text import is_font_file, missing_glyphs
 
 LayerRef = Annotated[str, Field(description="layer id or unique name")]
@@ -189,7 +189,7 @@ class NewLayer(m.Strict):
 
 
 class AddImage(NewLayer):
-    """Place an image file as a layer."""
+    """Place an image or camera RAW file as a layer."""
 
     op: Literal["add_image"]
     path: str
@@ -203,7 +203,7 @@ class AddImage(NewLayer):
 
     def run(self, ed: Editor) -> None:
         path = ed.workspace.resolve(self.path)
-        image = read_image(path)
+        image = read_photo(path)
         kx = self.width / image.width if self.width else None
         ky = self.height / image.height if self.height else None
         kx, ky = kx or ky or 1.0, ky or kx or 1.0
@@ -215,7 +215,7 @@ class AddImage(NewLayer):
             box = (self.x, self.y, self.width, self.height)
             if self.fit == "cover" and box != (0, 0, *ed.size):
                 mask = ed.project.put(select.draw(ed.size, "rect", box))
-        content = m.Raster(asset=ed.project.put(image), width=image.width, height=image.height)
+        content = ed.project.add_photo(image)
         matrix = geo.translate(x, y) @ geo.scale(kx, ky)
         ed.add(content, self.name or path.stem, matrix=geo.flat(matrix), mask=mask, **self.common())
 
@@ -440,7 +440,7 @@ class UpdateContent(m.Strict):
     def run(self, ed: Editor) -> None:
         layer = ed.layer(self.layer)
         if isinstance(layer.content, m.Raster):
-            raise ImagoError("raster layers have no editable content; use transform, masks, filters or paint")
+            raise ImagoError("raster layers are changed with develop, transform, masks and filters")
         changes = dict(self.changes)
         if isinstance(layer.content, m.Fill):
             changes = {"color": None, "gradient": None} | changes
@@ -641,6 +641,107 @@ class RemoveFilter(m.Strict):
         layer.filters = [f for f in layer.filters if self.filter_id and f.id != self.filter_id]
 
 
+# --- Developing photos -----------------------------------------------------------------------
+
+
+def _photo_layer(ed: Editor, ref: str | None) -> m.Layer:
+    if ref is None:
+        layer = next((x for x in ed.state.layers if isinstance(x.content, m.Raster)), None)
+        if layer is None:
+            raise ImagoError("there is no photo layer to develop")
+        return layer
+    layer = ed.layer(ref)
+    if not isinstance(layer.content, m.Raster):
+        raise ImagoError(f"{layer.id} is a {layer.content.kind} layer; develop works on photos")
+    return layer
+
+
+class DevelopPhoto(m.Strict):
+    """Develop a photo as in Lightroom. Works on RAW, JPEG, PNG and other pictures; RAW files hold more
+    highlight and shadow detail to recover. Only the settings you give change, and nothing is baked in."""
+
+    op: Literal["develop"]
+    layer: LayerRef | None = Field(None, description="default: the bottom photo")
+    settings: m.Develop = Field(default_factory=m.Develop)
+    auto: bool = Field(False, description="first set exposure, highlights, shadows, whites and blacks automatically")
+    kelvin: float | None = Field(None, ge=2000, le=15000, description="RAW only: set white balance; higher is warmer")
+    neutral_point: m.Point | None = Field(None, description="canvas point that should be gray; sets white balance")
+    reset: bool = Field(False, description="start again from the default settings")
+
+    def run(self, ed: Editor) -> None:
+        layer = _photo_layer(ed, self.layer)
+        content = layer.content
+        if self.kelvin and self.neutral_point:
+            raise ImagoError("give kelvin or neutral_point, not both")
+        current = content.develop
+        if self.reset:
+            current = develop.raw_defaults(content.raw.iso) if content.raw else m.Develop()
+        changes = self.settings.model_dump(exclude_unset=True)
+        if "color_mix" in changes:
+            changes["color_mix"] = current.model_dump()["color_mix"] | changes["color_mix"]
+        balance = None
+        if self.kelvin:
+            if not (content.raw and content.raw.kelvin):
+                raise ImagoError("kelvin needs a RAW photo that records its light; use temperature or neutral_point")
+            balance = develop.kelvin_settings(content.raw.kelvin, self.kelvin)
+        elif self.neutral_point:
+            to_photo = np.linalg.inv(geo.mat(layer.matrix))
+            x, y = geo.project(to_photo, np.array([self.neutral_point], float))[0]
+            if not (0 <= x < content.width and 0 <= y < content.height):
+                raise ImagoError("neutral_point is outside the photo")
+            balance = develop.neutral_at(ed.project.linear(content.asset), int(x), int(y))
+            if balance is None:
+                raise ImagoError("that spot is black or clipped, so its color says nothing; pick a mid gray")
+        automatic = develop.auto_settings(ed.project.linear(content.asset), content) if self.auto else {}
+        balanced = dict(zip(("temperature", "tint"), balance, strict=True)) if balance else {}
+        content.develop = m.Develop.model_validate(current.model_dump() | automatic | balanced | changes)
+
+
+class DevelopLocal(m.Strict):
+    """Develop only the selected part of a photo, on top of its overall settings. Pass id to change the
+    settings of an existing local adjustment instead. It stays attached to the photo when the photo moves."""
+
+    op: Literal["develop_local"]
+    layer: LayerRef | None = Field(None, description="default: the bottom photo")
+    settings: m.LocalSettings
+    name: str = "local"
+    id: str | None = None
+
+    def run(self, ed: Editor) -> None:
+        layer = _photo_layer(ed, self.layer)
+        if self.id:
+            found = next((x for x in layer.content.local if x.id == self.id), None)
+            if found is None:
+                ids = [x.id for x in layer.content.local]
+                raise ImagoError(f"no local adjustment '{self.id}' on {layer.id}; it has {ids}")
+            changes = self.settings.model_dump(exclude_unset=True)
+            found.settings = m.LocalSettings.model_validate(found.settings.model_dump() | changes)
+            return
+        mask = ed.need_selection()
+        size = layer.content.width, layer.content.height
+        # Kept in the photo's own coordinates, so no later transform has to touch it.
+        attached = ed.warp_mask(ed.project.put(mask), np.linalg.inv(geo.mat(layer.matrix)), size, 0)
+        if ed.project.asset(attached).getbbox() is None:
+            raise ImagoError("the selection does not touch the photo")
+        layer.content.local.append(
+            m.LocalAdjustment(id=ed.new_id("A"), name=self.name, mask=attached, settings=self.settings)
+        )
+
+
+class RemoveLocal(m.Strict):
+    """Remove one local adjustment from a photo, or all of them."""
+
+    op: Literal["remove_local"]
+    layer: LayerRef | None = Field(None, description="default: the bottom photo")
+    id: str | None = Field(None, description="omit to remove all")
+
+    def run(self, ed: Editor) -> None:
+        content = _photo_layer(ed, self.layer).content
+        if self.id and self.id not in [x.id for x in content.local]:
+            raise ImagoError(f"no local adjustment '{self.id}'; there is {[x.id for x in content.local]}")
+        content.local = [x for x in content.local if self.id and x.id != self.id]
+
+
 # --- Masks -----------------------------------------------------------------------------------
 
 
@@ -754,6 +855,38 @@ class SelectColor(Selecting):
         color = m.rgba(self.color)[:3] if self.color else None
         found = select.by_color(ed.composite(self.layer), seed, color, self.tolerance, self.contiguous)
         ed.set_selection(found, self.mode, self.feather)
+
+
+class SelectTones(Selecting):
+    """Select by brightness, such as only the highlights or only the shadows."""
+
+    op: Literal["select_tones"]
+    low: m.Byte = 0
+    high: m.Byte = 255
+    softness: float = Field(20, ge=0, le=128, description="how gradually the selection fades outside the range")
+
+    @model_validator(mode="after")
+    def _ordered(self):
+        if self.low >= self.high:
+            raise ValueError("low must be below high")
+        return self
+
+    def run(self, ed: Editor) -> None:
+        found = select.by_tone(ed.composite(), self.low, self.high, self.softness)
+        ed.set_selection(found, self.mode, self.feather)
+
+
+class SelectGradient(Selecting):
+    """Select with a straight fade: full at `start` and beyond it, nothing from `end` on. Good for skies."""
+
+    op: Literal["select_gradient"]
+    start: m.Point
+    end: m.Point
+
+    def run(self, ed: Editor) -> None:
+        if self.start == self.end:
+            raise ImagoError("start and end must differ")
+        ed.set_selection(select.fade(ed.size, self.start, self.end), self.mode, self.feather)
 
 
 class SelectObject(Selecting):
@@ -887,13 +1020,29 @@ class RotateCanvas(m.Strict):
                 g.angle = math.degrees(math.atan2(math.sin(angle) * mirror[1], math.cos(angle) * mirror[0]))
 
 
+class Straighten(m.Strict):
+    """Rotate the image a little and crop away the empty corners, keeping its proportions."""
+
+    op: Literal["straighten"]
+    degrees: float = Field(ge=-45, le=45, description="clockwise")
+
+    def run(self, ed: Editor) -> None:
+        w, h = ed.size
+        angle = math.radians(abs(self.degrees))
+        k = 1 / (math.cos(angle) + math.sin(angle) * max(w / h, h / w))
+        nw, nh = max(1, math.floor(w * k)), max(1, math.floor(h * k))
+        matrix = geo.translate(nw / 2, nh / 2) @ geo.rotate(self.degrees) @ geo.translate(-w / 2, -h / 2)
+        ed.warp_canvas(matrix, nw, nh)
+
+
 Op = Annotated[
     AddImage | AddText | AddShape | AddFill | AddAdjustment | Paint | Heal | Clone
     | SetLayer | UpdateContent | Transform | Reorder | Duplicate | Delete | Merge
     | SetEffects | AddFilter | RemoveFilter
+    | DevelopPhoto | DevelopLocal | RemoveLocal
     | MaskFromSelection | MaskBrush | RemoveMask
-    | SelectShape | SelectColor | SelectObject | SelectLayer | ModifySelection | Deselect
-    | Crop | ResizeCanvas | ResizeImage | RotateCanvas,
+    | SelectShape | SelectColor | SelectTones | SelectGradient | SelectObject | SelectLayer | ModifySelection | Deselect
+    | Crop | ResizeCanvas | ResizeImage | RotateCanvas | Straighten,
     Field(discriminator="op"),
 ]  # fmt: skip
 OPS = TypeAdapter(list[Op])

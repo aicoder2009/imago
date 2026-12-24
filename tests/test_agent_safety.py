@@ -117,7 +117,7 @@ def test_over_mcp(photo, tmp_path):
     async def session():
         async with Client(build_server([tmp_path])) as client:
             tools = {t.name for t in (await client.list_tools()).tools}
-            assert tools == {"create", "inspect", "view", "measure", "edit", "history", "export"}
+            assert tools == {"browse", "batch", "create", "inspect", "view", "measure", "edit", "history", "export"}
             await client.call_tool("create", {"project": "m.imago", "image": "photo.png"})
             result = await client.call_tool("edit", {"project": "m.imago", "ops": [TEXT]})
             assert not result.is_error

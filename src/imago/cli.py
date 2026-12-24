@@ -32,6 +32,22 @@ def _parser() -> argparse.ArgumentParser:
     new.add_argument("--height", type=int)
     new.add_argument("--background")
 
+    folder = sub.add_parser("browse", help="list the photos in a folder")
+    folder.add_argument("folder", nargs="?", default=".")
+    folder.add_argument("--sheet", help="also save a contact sheet here")
+    folder.add_argument("--offset", type=int, default=0)
+
+    many = sub.add_parser("batch", help="give many photos the same edits")
+    many.add_argument("images", nargs="+")
+    many.add_argument("--output", required=True, help="folder for the results")
+    many.add_argument("--look-from", help="project whose develop settings to copy")
+    many.add_argument("--ops", help="JSON file with ops")
+    many.add_argument("--format", default="jpg", choices=["jpg", "png", "webp", "tif"])
+    many.add_argument("--quality", type=int, default=92)
+    many.add_argument("--width", type=int)
+    many.add_argument("--height", type=int)
+    many.add_argument("--overwrite", action="store_true")
+
     show = sub.add_parser("inspect", help="list layers and the selection")
     show.add_argument("project")
 
@@ -61,10 +77,18 @@ def _parser() -> argparse.ArgumentParser:
     out.add_argument("--width", type=int)
     out.add_argument("--height", type=int)
     out.add_argument("--overwrite", action="store_true")
+    out.add_argument("--bits", type=int, default=8, choices=[8, 16])
 
     sub.add_parser("schema", help="print the JSON schema of every op")
     sub.add_parser("fonts", help="list installed fonts")
     return p
+
+
+def _read_ops(source: str) -> list:
+    try:
+        return json.loads(sys.stdin.read() if source == "-" else Path(source).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise ImagoError(f"cannot read ops: {e}") from None
 
 
 def _run(a: argparse.Namespace) -> object:
@@ -82,11 +106,16 @@ def _run(a: argparse.Namespace) -> object:
         case "inspect":
             return app.inspect(a.project)
         case "edit":
-            try:
-                ops = json.loads(sys.stdin.read() if a.ops == "-" else Path(a.ops).read_text(encoding="utf-8"))
-            except (OSError, ValueError) as e:
-                raise ImagoError(f"cannot read ops: {e}") from None
-            return app.edit(a.project, ops, a.dry_run)[0]
+            return app.edit(a.project, _read_ops(a.ops), a.dry_run)[0]
+        case "browse":
+            info, sheet = app.browse(a.folder, a.offset)
+            if a.sheet and sheet:
+                sheet.save(app.workspace.resolve(a.sheet))
+            return info
+        case "batch":
+            ops = _read_ops(a.ops) if a.ops else None
+            size = a.width, a.height
+            return app.batch(a.images, a.output, ops, a.look_from, a.format, a.quality, *size, a.overwrite)[0]
         case "view":
             target = app.workspace.resolve(a.output)
             info, picture = app.look(
@@ -97,7 +126,7 @@ def _run(a: argparse.Namespace) -> object:
         case "history":
             return app.history(a.project, a.action, a.to)
         case "export":
-            return app.export(a.project, a.output, a.quality, a.width, a.height, overwrite=a.overwrite)
+            return app.export(a.project, a.output, a.quality, a.width, a.height, overwrite=a.overwrite, bits=a.bits)
         case "schema":
             from .ops import OPS
 

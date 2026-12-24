@@ -129,6 +129,28 @@ def side_by_side(before: Image.Image, after: Image.Image) -> Image.Image:
     return out
 
 
+def contact_sheet(pictures: list[tuple[str, Image.Image | None]], cell: int = 300) -> Image.Image:
+    """Labeled thumbnails in rows of four."""
+    columns = min(4, len(pictures))
+    rows = -(-len(pictures) // columns)
+    font = ImageFont.load_default(14)
+    row_h = round(cell * 0.75) + 24
+    sheet = Image.new("RGB", (columns * cell, rows * row_h), (32, 32, 32))
+    draw = ImageDraw.Draw(sheet)
+    for i, (label, picture) in enumerate(pictures):
+        x, y = i % columns * cell, i // columns * row_h
+        if picture:
+            thumb = picture.copy()
+            thumb.thumbnail((cell - 8, row_h - 28), Image.Resampling.LANCZOS)
+            sheet.paste(on_checkerboard(thumb.convert("RGBA")), (x + (cell - thumb.width) // 2, y + 4))
+        else:
+            draw.text((x + 8, y + row_h // 2), "cannot be read", font=font, fill=(255, 120, 120))
+        while font.getlength(label) > cell - 12 and len(label) > 4:
+            label = label[:-4] + "..."
+        draw.text((x + 6, y + row_h - 20), label, font=font, fill=(235, 235, 235))
+    return sheet
+
+
 # --- Describing ------------------------------------------------------------------------------
 
 
@@ -144,7 +166,16 @@ def describe_layer(layer: m.Layer, asset) -> dict:
     content = layer.content.model_dump(exclude={"kind"}, exclude_defaults=True)
     content.pop("asset", None)
     if isinstance(layer.content, m.Raster):
-        content = {"original_size": [layer.content.width, layer.content.height]}
+        c = layer.content
+        content = {"original_size": [c.width, c.height]}
+        if c.raw:
+            content["raw"] = c.raw.model_dump(exclude_none=True, exclude={"baseline"})
+        if changed := c.develop.model_dump(exclude_defaults=True):
+            content["develop"] = changed
+        if c.local:
+            content["local"] = [
+                {"id": x.id, "name": x.name, **x.settings.model_dump(exclude_defaults=True)} for x in c.local
+            ]
     out["content"] = content
     for key, default in (("visible", True), ("opacity", 100), ("blend", "normal"), ("clip", False)):
         if (value := getattr(layer, key)) != default:

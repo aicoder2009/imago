@@ -1,10 +1,14 @@
 # Imago
 
-Photoshop for AI agents. Imago is a layered image editor that an agent operates through tools instead of a mouse. It runs locally, needs no API key, and works with any client that speaks [MCP](https://modelcontextprotocol.io).
+Lightroom and Photoshop for AI agents. Imago develops RAW, JPEG and PNG photos and composes layered images, operated through tools instead of a mouse. It runs locally, needs no API key, and works with any client that speaks [MCP](https://modelcontextprotocol.io).
+
+![An aurora as the camera's own JPEG shows it, and developed from the RAW file by an agent](docs/aurora.jpg)
+
+Left: the JPEG the camera made. Right: the same RAW file, developed with [examples/aurora.json](examples/aurora.json).
 
 ![A photo of a coffee cup, and the poster an agent made from it](docs/coffee.jpg)
 
-The poster on the right is one batch of ten edits: [examples/coffee-poster.json](examples/coffee-poster.json).
+The poster is one batch of ten edits: [examples/coffee-poster.json](examples/coffee-poster.json).
 
 ## Why an agent needs its own editor
 
@@ -44,29 +48,50 @@ Other MCP clients:
 
 `--root` is the folder Imago may read and write. Repeat it to allow more than one. Without it, Imago uses the folder it was started in.
 
+## Developing photos
+
+The `develop` operation works like Lightroom's Develop panel, on RAW files and on JPEG, PNG, WebP and TIFF:
+
+- **Light:** exposure, contrast, highlights, shadows, whites, blacks, tone curve, or `auto` for a starting point
+- **White balance:** temperature and tint, Kelvin for RAW files, or a point in the photo that should be gray
+- **Color:** vibrance, saturation, eight color ranges, color grading, black and white
+- **Detail:** texture, clarity, dehaze, sharpening, noise reduction, vignette
+- **Part of a photo:** select a subject, a sky, a color or a brightness range, then use `develop_local`
+
+RAW files are read at the sensor's full depth in linear light, so highlights that look white in the camera's JPEG can often be brought back. The settings are stored next to the untouched RAW data and can be changed at any time.
+
+For a whole shoot, `browse` shows a contact sheet of a folder. Finish one photo, then `batch` gives the same look to the others:
+
+```sh
+uv run imago batch 'shoot/*.CR3' --look-from best.imago --output finished
+```
+
 ## Tools
 
 | Tool | What it does |
 | --- | --- |
-| `create` | Start a project from a picture or an empty canvas |
+| `browse` | See the photos in a folder, with camera, lens and exposure |
+| `create` | Start a project from a photo or an empty canvas |
 | `inspect` | List layers, their settings and bounds, and the selection |
 | `view` | See the canvas, a zoomed region, single layers, the selection, or then versus now |
 | `measure` | Read colors, brightness, clipping and text contrast |
 | `edit` | Apply a batch of operations as one undo step |
 | `history` | Undo, redo, jump to a step, or name a checkpoint |
-| `export` | Write PNG, JPEG, WebP or TIFF |
+| `batch` | Give up to 40 photos the same edits and export them |
+| `export` | Write PNG, JPEG, WebP or TIFF, and 16-bit PNG or TIFF for a developed photo |
 
 `edit` accepts these operations:
 
 | Group | Operations |
 | --- | --- |
+| Develop | `develop` `develop_local` `remove_local` |
 | Create | `add_image` `add_text` `add_shape` `add_fill` `add_adjustment` `paint` |
 | Retouch | `heal` `clone` |
 | Arrange | `set_layer` `update_content` `transform` `reorder` `duplicate` `delete` `merge` |
 | Style | `set_effects` `add_filter` `remove_filter` |
 | Mask | `mask` `mask_brush` `remove_mask` |
-| Select | `select_shape` `select_color` `select_object` `select_layer` `modify_selection` `deselect` |
-| Canvas | `crop` `resize_canvas` `resize_image` `rotate_canvas` |
+| Select | `select_shape` `select_color` `select_tones` `select_gradient` `select_object` `select_layer` `modify_selection` `deselect` |
+| Canvas | `crop` `resize_canvas` `resize_image` `rotate_canvas` `straighten` |
 
 `imago schema` prints every parameter.
 
@@ -82,10 +107,12 @@ uv run imago export poster.imago poster.png
 
 ## Good to know
 
-- **Redaction:** a project folder keeps the original pixels under any blur or pixelation. Share the exported file, not the project.
+- **Redaction:** a project folder keeps the original pixels, or the whole RAW file, under any blur or pixelation. Share the exported file, not the project.
 - **Cutting out objects:** `select_object` uses GrabCut, a classic algorithm rather than a neural network. It does well on objects that stand out from their background and struggles with hair and with low contrast.
 - **Removing objects:** `clone` and `heal` reuse pixels that are already in the picture. Imago does not generate new content.
-- **Limits:** 8 bits per channel, sRGB, up to 50 megapixels. It does not read PSD, HEIC or camera RAW files.
+- **RAW support:** Imago reads RAW files with [LibRaw](https://www.libraw.org/supported-cameras), which covers most cameras. It has been tested with Canon CR2, Nikon NEF and DNG files. Colors come close to the camera's JPEG but will not match Adobe's profiles, and there are no lens corrections yet.
+- **Precision:** developing runs in floating point. Layers, masks and filters are composited at 8 bits per channel, and output is sRGB. JPEG and PNG files are read at 8 bits.
+- **Limits:** up to 65 megapixels. It does not read PSD or HEIC files, or Lightroom's XMP settings. Exports do not carry over camera metadata.
 - **HTTP:** `imago serve --http` listens on this computer only and has no authentication.
 
 ## Development
@@ -95,6 +122,6 @@ uv run pytest
 uv run ruff check .
 ```
 
-A project is a folder. `states/` holds one immutable JSON file per step, `assets/` holds pixels named by their hash, and `project.json` points at the current step. The code follows the same split: `model.py` describes a document, `ops.py` edits the description, and `render.py` turns it into pixels.
+A project is a folder. `states/` holds one immutable JSON file per step, `assets/` holds pixels named by their hash, and `project.json` points at the current step. The code follows the same split: `model.py` describes a document, `ops.py` edits the description, and `render.py` turns it into pixels. `raw.py` reads camera files and `develop.py` holds the develop pipeline.
 
-The example photo is from [scikit-image](https://github.com/scikit-image/scikit-image), by Rachel Michetti, released under CC0.
+The aurora was photographed from the International Space Station by NASA (ISS030-E-122639, public domain). The RAW file comes from the [rawpy](https://github.com/letmaik/rawpy) test suite. The coffee photo is from [scikit-image](https://github.com/scikit-image/scikit-image), by Rachel Michetti, released under CC0.

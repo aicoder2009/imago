@@ -71,7 +71,7 @@ def blend(mode: str, b: np.ndarray, s: np.ndarray) -> np.ndarray:
     raise ValueError(mode)
 
 
-def _monotone_curve(points: list[list[int]]) -> np.ndarray:
+def monotone_curve(points: list[list[int]]) -> np.ndarray:
     """A 256-entry table through the points, smooth and without overshoot (Fritsch-Carlson)."""
     pts = sorted(points)
     x, y = (np.array([p[i] for p in pts], float) for i in (0, 1))
@@ -104,7 +104,7 @@ def adjust(rgb: np.ndarray, a: m.Adjustment) -> np.ndarray:
             lo, hi = a.black / 255, a.white / 255
             out = np.clip((rgb - lo) / (hi - lo), 0, 1) ** (1 / a.gamma)
         case m.Curves():
-            table = _monotone_curve(a.points)
+            table = monotone_curve(a.points)
             out = rgb.copy()
             channels = range(3) if a.channel == "rgb" else [("red", "green", "blue").index(a.channel)]
             for c in channels:

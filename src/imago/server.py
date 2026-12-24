@@ -1,4 +1,4 @@
-"""The MCP server: seven tools over stdio or HTTP."""
+"""The MCP server: nine tools over stdio or HTTP."""
 
 from __future__ import annotations
 
@@ -22,9 +22,14 @@ from .ops import Op
 from .view import fit_to, on_checkerboard
 
 INSTRUCTIONS = """\
-Imago is a layered image editor, like Photoshop, that you operate through tools.
+Imago edits photos the way Lightroom does and composes images the way Photoshop does, through tools.
 
-Workflow: create a project from an image, view it, edit it with batches of ops, check the preview, then export.
+Workflow: browse a folder, create a project from a photo (RAW, JPEG, PNG, ...), view it, edit it with batches of
+ops, check the preview, then export.
+To improve a photo, use the develop op: it works from the RAW data, and settings can be changed again at any time.
+Start with auto=true or judge from view and measure, set white balance, then tone, then color, then detail.
+For part of a photo, select it and use develop_local. Use layers and add_adjustment for compositing and design.
+To give many photos one look, finish one of them, then call batch with look_from.
 All coordinates are canvas pixels from the top left, never pixels of a downscaled view. Before placing or
 selecting something precisely, call view with grid=true, and zoom in with region.
 Edits never destroy pixels: everything is a layer, mask or filter, and history can undo any step.
@@ -68,10 +73,37 @@ def build_server(roots: list[Path]) -> MCPServer:
 
         return wrap
 
+    @tool(read_only_hint=True)
+    def browse(
+        folder: str = ".",
+        offset: Annotated[int, Field(ge=0)] = 0,
+        limit: Annotated[int, Field(ge=1, le=48)] = 24,
+    ) -> list:
+        """See the photos in a folder: a contact sheet, plus camera, lens, exposure and size of each."""
+        return _content(*app.browse(folder, offset, limit))
+
+    @tool(destructive_hint=True)
+    def batch(
+        images: Annotated[list[str], Field(min_length=1, description="files or patterns such as shoot/*.CR3")],
+        output: Annotated[str, Field(description="folder for the exported pictures")],
+        look_from: Annotated[str | None, Field(description="project whose develop settings to copy")] = None,
+        ops: Annotated[list[dict] | None, Field(description="same ops as edit, run after look_from")] = None,
+        format: Literal["jpg", "png", "webp", "tif"] = "jpg",
+        quality: Annotated[int, Field(ge=1, le=100)] = 92,
+        width: Annotated[int | None, Field(gt=0, description="scale to fit; proportions are kept")] = None,
+        height: Annotated[int | None, Field(gt=0)] = None,
+        overwrite: bool = False,
+    ) -> list:
+        """Give up to 40 photos the same edits and export them. Returns a contact sheet of the results.
+        Local adjustments are not copied, because they belong to one picture."""
+        return _content(*app.batch(images, output, ops, look_from, format, quality, width, height, overwrite))
+
     @tool(destructive_hint=False)
     def create(
         project: ProjectPath,
-        image: Annotated[str | None, Field(description="picture to open; it is never modified")] = None,
+        image: Annotated[
+            str | None, Field(description="photo to open, RAW included; the file is never modified")
+        ] = None,
         width: int | None = None,
         height: int | None = None,
         background: Annotated[str | None, Field(description="color; omit for transparent")] = None,
@@ -140,8 +172,9 @@ def build_server(roots: list[Path]) -> MCPServer:
         layers: Annotated[list[str] | None, Field(description="export only these layers")] = None,
         background: Annotated[str, Field(description="fills transparency in JPEG")] = "#ffffff",
         overwrite: bool = False,
+        bits: Annotated[Literal[8, 16], Field(description="16 needs .tif or .png and a single photo layer")] = 8,
     ) -> list:
         """Write the flattened image to a file."""
-        return _content(app.export(project, path, quality, width, height, layers, background, overwrite))
+        return _content(app.export(project, path, quality, width, height, layers, background, overwrite, bits))
 
     return server
