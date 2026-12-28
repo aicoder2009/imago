@@ -159,6 +159,21 @@ def match_brightness(linear: np.ndarray, reference: Image.Image | None) -> float
     return round(found, 2)
 
 
+def match_color(linear: np.ndarray, reference: Image.Image | None, shot: m.Shot) -> float:
+    """How much stronger the camera made colors in its own JPEG. Cameras boost some scenes, such as blue skies."""
+    if reference is None:
+        return 1.0
+    small = cv2.resize(linear, (300, 200), interpolation=cv2.INTER_AREA)
+    ours = _render(small, m.Develop(), shot, (300, 200, 0, 0))
+    theirs = np.asarray(reference.convert("RGB").resize((300, 200), Image.Resampling.BOX), np.float32) / 255
+    chroma, goal = _high(ours) - _low(ours), _high(theirs) - _low(theirs)
+    # Only where both show a clear color: near gray the ratio is noise, and clipped spots have lost theirs.
+    usable = (goal > 0.08) & (chroma > 0.04) & (_high(theirs) < 0.97) & (_luma(theirs) > 0.15)
+    if usable.mean() < 0.02:
+        return 1.0
+    return round(float(np.clip(np.median(goal[usable] / chroma[usable]), 1, 1.35)), 2)
+
+
 # --- Neighborhoods ---------------------------------------------------------------------------
 
 
@@ -247,14 +262,14 @@ def _grade(v: np.ndarray, g: m.Grading) -> np.ndarray:
 # --- The whole way ---------------------------------------------------------------------------
 
 
-def _render(x: np.ndarray, s: m.Develop, baseline: float | None, frame: tuple[int, int, int, int]) -> np.ndarray:
+def _render(x: np.ndarray, s: m.Develop, shot: m.Shot | None, frame: tuple[int, int, int, int]) -> np.ndarray:
     """Develop one piece of a photo. `frame` is (full width, full height, left, top) of that piece."""
     full_w, full_h, left, top_ = frame
     side = max(full_w, full_h)
     step = _step(side)
     h, w = x.shape[:2]
-    raw = baseline is not None
-    gain = 2.0 ** (s.exposure + (baseline or 0))
+    raw = shot is not None
+    gain = 2.0 ** (s.exposure + (shot.baseline if shot else 0))
     x = cv2.transform(x, np.diag(balance(s.temperature, s.tint) * gain).astype(np.float32))
 
     if s.dehaze:
@@ -287,7 +302,7 @@ def _render(x: np.ndarray, s: m.Develop, baseline: float | None, frame: tuple[in
     if raw:
         # Near black, sensor noise carries more color than the scene does.
         gray = _luma(v)[..., None]
-        v = gray + (v - gray) * (0.25 + 0.75 * _smoothstep(gray, 0.0, 0.14))
+        v = gray + (v - gray) * (shot.color * (0.25 + 0.75 * _smoothstep(gray, 0.0, 0.14)))
 
     if s.color_noise or s.noise_reduction > 0:
         ycc = cv2.cvtColor(v, cv2.COLOR_RGB2YCrCb)
@@ -335,9 +350,7 @@ def combine(base: m.Develop, offset: m.LocalSettings) -> m.Develop:
     return base.model_copy(update=values)
 
 
-def _render_area(
-    linear: np.ndarray, s: m.Develop, baseline: float | None, box: tuple[int, int, int, int]
-) -> np.ndarray:
+def _render_area(linear: np.ndarray, s: m.Develop, shot: m.Shot | None, box: tuple[int, int, int, int]) -> np.ndarray:
     """Develop the part of a photo inside a box, in bands that run in parallel and overlap enough to match."""
     h, w = linear.shape[:2]
     step = _step(max(w, h))
@@ -349,7 +362,7 @@ def _render_area(
 
     def band(start: int, stop: int) -> None:
         top, bottom = max(0, start - pad) // step * step, min(h, -(-(stop + pad) // step) * step)
-        part = _render(linear[top:bottom, left:right], s, baseline, (w, h, left, top))
+        part = _render(linear[top:bottom, left:right], s, shot, (w, h, left, top))
         out[start - y0 : stop - y0] = part[start - top : stop - top, x0 - left : x1 - left]
 
     workers = min(8, os.cpu_count() or 1)
@@ -362,9 +375,8 @@ def _render_area(
 def develop(linear: np.ndarray, content: m.Raster, mask) -> np.ndarray:
     """The finished photo, sRGB-encoded float32 in 0..1. `mask` loads a local adjustment's mask."""
     h, w = linear.shape[:2]
-    baseline = content.raw.baseline if content.raw else None
     settings = content.develop
-    out = _render_area(linear, settings, baseline, (0, 0, w, h))
+    out = _render_area(linear, settings, content.raw, (0, 0, w, h))
     plain = out.copy() if len(content.local) > 1 else out
     for local in content.local:
         area = mask(local.mask)
@@ -372,7 +384,7 @@ def develop(linear: np.ndarray, content: m.Raster, mask) -> np.ndarray:
         if box is None:
             continue
         x0, y0, x1, y1 = box
-        part = _render_area(linear, combine(settings, local.settings), baseline, box)
+        part = _render_area(linear, combine(settings, local.settings), content.raw, box)
         amount = np.asarray(area.crop(box), np.float32)[..., None] / 255
         # Where local adjustments overlap, each adds its own change.
         out[y0:y1, x0:x1] += (part - plain[y0:y1, x0:x1]) * amount
@@ -391,12 +403,18 @@ def auto_settings(linear: np.ndarray, content: m.Raster) -> dict[str, float]:
     y = np.maximum(cv2.transform(small, WIDE_LUMA), 1e-5) * gain
     middle = float(np.exp(np.log(y).mean()))
     p99 = float(np.percentile(y, 99))
+    # Spots where every channel clipped hold no detail, so there is no point in darkening the photo for them.
+    kept = _low(small) < 0.95
     # Go most of the way to middle gray: a night scene should still look like night.
     exposure = float(np.clip(0.4 * np.log2(0.18 / middle), -2, 1.5))
     room = np.log2(1.6 / p99)
-    exposure = min(exposure, max(room, -0.3)) if exposure > 0 else exposure
+    if exposure > 0:
+        exposure = min(exposure, max(room, -0.3))
+    else:
+        # Snow and pale skies are meant to be bright, so darken only as far as the photo is blown out.
+        exposure = max(exposure, -0.5 * max(0.0, float(np.log2(np.percentile(np.where(kept, y, 1e-5), 95)))))
     lit = np.log2(y) + exposure
-    bright, dark = float((lit > -0.6).mean()), float((lit < -5).mean())
+    bright, dark = float(((lit > -0.15) & kept).mean()), float((lit < -5).mean())
     draft = s.model_copy(
         update={"exposure": round(exposure, 2), "highlights": 0, "shadows": 0, "whites": 0, "blacks": 0}
     )
@@ -404,7 +422,7 @@ def auto_settings(linear: np.ndarray, content: m.Raster) -> dict[str, float]:
     # Opening the shadows of a high ISO photo mostly shows its noise.
     clean = min(1.0, 400 / content.raw.iso) if content.raw and content.raw.iso else 1.0
     draft.shadows = round(min(60, dark * 150) * (0.2 + 0.8 * clean))
-    v = _luma(_render(small, draft, content.raw.baseline if content.raw else None, (*small.shape[1::-1], 0, 0)))
+    v = _luma(_render(small, draft, content.raw, (*small.shape[1::-1], 0, 0)))
     low, high = np.percentile(v, [0.5, 99.5])
     return {
         "exposure": draft.exposure,

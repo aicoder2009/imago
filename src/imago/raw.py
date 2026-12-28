@@ -163,4 +163,5 @@ def peek(path: Path) -> tuple[dict, Image.Image | None]:
 def describe(path: Path, linear: np.ndarray) -> m.Shot:
     with _opened(path) as raw:
         thumb = _thumbnail(raw)
-        return m.Shot(**_facts(raw, thumb, path), kelvin=_kelvin(raw), baseline=develop.match_brightness(linear, thumb))
+        shot = m.Shot(**_facts(raw, thumb, path), kelvin=_kelvin(raw), baseline=develop.match_brightness(linear, thumb))
+    return shot.model_copy(update={"color": develop.match_color(linear, thumb, shot)})

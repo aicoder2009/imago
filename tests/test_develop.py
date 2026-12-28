@@ -139,8 +139,8 @@ def test_bands_match_developing_in_one_piece():
     linear = cv2.resize(rng.random((30, 40, 3), np.float32), (2000, 1500), interpolation=cv2.INTER_CUBIC)
     linear = np.clip(linear, 0.001, 1.5)
     s = m.Develop(shadows=60, highlights=-60, clarity=60, dehaze=30, texture=40, color_noise=30, noise_reduction=30)
-    whole = develop._render(linear, s, 0.5, (2000, 1500, 0, 0))
-    banded = develop._render_area(linear, s, 0.5, (0, 0, 2000, 1500))
+    whole = develop._render(linear, s, m.Shot(baseline=0.5), (2000, 1500, 0, 0))
+    banded = develop._render_area(linear, s, m.Shot(baseline=0.5), (0, 0, 2000, 1500))
     assert np.abs(whole - banded).max() < 2 / 255
 
 
@@ -187,3 +187,34 @@ def test_browse_and_batch(app, shot, tmp_path, photo):
     assert "already exists" in info["failed"][0]["error"]
     with pytest.raises(ImagoError, match="outside the folders"):
         app.batch(["/etc/*.png"], "out", look_from="r.imago")
+
+
+def raster(raw=None):
+    return m.Raster(asset="a" * 64 + ".png", width=300, height=200, raw=raw)
+
+
+def test_auto_keeps_snow_bright_and_ignores_a_sky_with_nothing_in_it():
+    snow = np.full((200, 300, 3), 0.7, np.float32)
+    snow[150:] = 0.05
+    settings = develop.auto_settings(snow, raster())
+    assert settings["exposure"] == 0 and settings["highlights"] == 0
+    snow[:80] = 1.0
+    settings = develop.auto_settings(snow, raster())
+    assert settings["exposure"] == 0 and settings["highlights"] == 0
+
+
+def test_auto_brings_back_a_sky_that_raw_still_holds():
+    sky = np.full((200, 300, 3), (0.4, 0.55, 0.8), np.float32)
+    sky[120:] = 0.05
+    settings = develop.auto_settings(sky, raster(m.Shot(baseline=2)))
+    assert settings["exposure"] < 0 and settings["highlights"] < -30
+
+
+def test_raw_color_follows_the_camera_preview():
+    linear = np.full((200, 300, 3), (0.12, 0.16, 0.24), np.float32)
+    plain = develop._render(linear, m.Develop(), m.Shot(), (300, 200, 0, 0))
+    gray = plain.mean(-1, keepdims=True)
+    vivid = Image.fromarray(np.uint8(np.clip(gray + (plain - gray) * 1.2, 0, 1) * 255))
+    assert develop.match_color(linear, vivid, m.Shot()) == pytest.approx(1.2, abs=0.06)
+    assert develop.match_color(linear, vivid.convert("L"), m.Shot()) == 1
+    assert develop.match_color(linear, None, m.Shot()) == 1

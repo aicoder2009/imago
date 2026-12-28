@@ -246,6 +246,7 @@ class Shot(Strict):
     taken: str | None = None
     kelvin: int | None = None
     baseline: float = Field(0, description="stops that match the brightness of the camera's own JPEG")
+    color: float = Field(1, description="color strength that matches the camera's own JPEG")
 
 
 # --- Layer content ---------------------------------------------------------------------------

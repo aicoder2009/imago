@@ -169,7 +169,7 @@ def describe_layer(layer: m.Layer, asset) -> dict:
         c = layer.content
         content = {"original_size": [c.width, c.height]}
         if c.raw:
-            content["raw"] = c.raw.model_dump(exclude_none=True, exclude={"baseline"})
+            content["raw"] = c.raw.model_dump(exclude_none=True, exclude={"baseline", "color"})
         if changed := c.develop.model_dump(exclude_defaults=True):
             content["develop"] = changed
         if c.local:
