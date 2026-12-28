@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import io
 import os
 import tempfile
@@ -125,22 +126,28 @@ class Imago:
             try:
                 if out.exists() and not overwrite:
                     raise ImagoError(f"'{out.name}' already exists; pass overwrite=true to replace it")
-                with tempfile.TemporaryDirectory() as scratch:
-                    room = Workspace([Path(scratch)])
-                    photo = read_photo(path)
-                    p = Project.create(
-                        room.roots[0] / "p", m.State(width=photo.width, height=photo.height), "open", photo
-                    )
-                    editor = Editor(p, self.workspace)
-                    run_ops(editor, parse_ops(steps))
-                    result = p.render(editor.state)
-                    written = _save(result, out, quality, width, height, "#ffffff")
+                written, thumb = self._develop_file(path, steps, out, quality, width, height)
                 done.append({"from": path.name, "to": out.name, "size": written["size"]})
-                thumbs.append((out.name, view.fit_to(result, 600)))
+                thumbs.append((out.name, thumb))
             except ImagoError as e:
                 failed.append({"from": path.name, "error": str(e)})
+            # A project and its renderer refer to each other, and hold hundreds of megabytes until collected.
+            gc.collect()
         info = {"folder": str(target), "exported": done, **({"failed": failed} if failed else {})}
         return info, view.contact_sheet(thumbs) if thumbs else None
+
+    def _develop_file(
+        self, path: Path, steps: list, out: Path, quality: int, width: int | None, height: int | None
+    ) -> tuple[dict, Image.Image]:
+        """Edit one photo in a throwaway project and export it."""
+        with tempfile.TemporaryDirectory() as scratch:
+            room = Workspace([Path(scratch)])
+            photo = read_photo(path)
+            p = Project.create(room.roots[0] / "p", m.State(width=photo.width, height=photo.height), "open", photo)
+            editor = Editor(p, self.workspace)
+            run_ops(editor, parse_ops(steps))
+            result = p.render(editor.state)
+            return _save(result, out, quality, width, height, "#ffffff"), view.fit_to(result, 600)
 
     def _find(self, patterns: list[str]) -> list[Path]:
         """Expand file names and patterns such as shoot/*.CR3, in order and without repeats."""
