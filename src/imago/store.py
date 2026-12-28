@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import zipfile
 from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,7 +22,7 @@ import numpy as np
 from PIL import Image, ImageCms, ImageOps
 from pydantic import ValidationError
 
-from . import develop, raw
+from . import clear, develop, lut, raw
 from . import model as m
 from .errors import ImagoError
 from .render import Renderer
@@ -98,7 +99,7 @@ def read_photo(path: Path) -> Photo:
 
 def store_photo(project: Path, photo: Photo) -> m.Raster:
     """Copy a photo into a project. RAW files are kept byte for byte."""
-    size = {"width": photo.width, "height": photo.height}
+    size = {"width": photo.width, "height": photo.height, "exif": raw.exif_to_keep(photo.path, photo.shot)}
     if photo.pixels:
         return m.Raster(asset=write_asset(project, photo.pixels), **size)
     with photo.path.open("rb") as f:
@@ -127,12 +128,16 @@ def write_asset(project: Path, image: Image.Image) -> str:
     return file.name
 
 
+def _gain(content: m.Raster) -> float:
+    return 2.0 ** (content.raw.baseline if content.raw else 0)
+
+
 class Project:
     def __init__(self, path: Path):
         self.path = path
         self._assets: OrderedDict[str, Image.Image] = OrderedDict()
         self._linear: OrderedDict[str, np.ndarray] = OrderedDict()
-        self.renderer = Renderer(self.asset, self.linear)
+        self.renderer = Renderer(self.asset, self.light, self.lut)
         self.reload()
 
     @classmethod
@@ -196,6 +201,38 @@ class Project:
                 self._keep_linear(name, develop.from_srgb(self.asset(name)))
         self._linear.move_to_end(name)
         return self._linear[name]
+
+    def light(self, content: m.Raster) -> np.ndarray:
+        """A photo as linear light, cleared up if someone asked for that."""
+        c = content.clear
+        if c is None:
+            return self.linear(content.asset)
+        key = f"{content.asset} {c.change} {c.amount}"
+        if key not in self._linear:
+            try:
+                with np.load(self.path / "assets" / c.change, allow_pickle=False) as f:
+                    change = f["change"]
+            except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+                raise ImagoError("the project is missing what the clear op found; run it again") from None
+            self._keep_linear(key, clear.apply(self.linear(content.asset), change, _gain(content), c.amount / 100))
+        self._linear.move_to_end(key)
+        return self._linear[key]
+
+    def find_blur(self, content: m.Raster, size: int) -> str:
+        """Work out how to clear up a photo and store that. Takes a minute or more."""
+        change = clear.difference(self.linear(content.asset), _gain(content), size)
+        name = f"{hashlib.sha256(repr(change.shape).encode() + change.tobytes()).hexdigest()}.npz"
+        file = self.path / "assets" / name
+        temp = file.with_name(f".{file.stem}.{os.getpid()}.tmp.npz")
+        np.savez_compressed(temp, change=change)
+        os.replace(temp, file)
+        return name
+
+    def lut(self, name: str) -> lut.Table:
+        return lut.load(self.path / "assets" / name)
+
+    def put_lut(self, table: lut.Table) -> str:
+        return lut.save(table, self.path / "assets")
 
     def _keep_linear(self, name: str, pixels: np.ndarray) -> None:
         # These are the largest things in memory, about 12 bytes per pixel.

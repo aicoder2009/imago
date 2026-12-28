@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import base64
 import gc
 import io
 import os
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
@@ -14,9 +16,9 @@ import numpy as np
 from PIL import Image, ImageCms, ImageOps
 from pydantic import ValidationError
 
+from . import lut, raw, view
 from . import model as m
-from . import raw, view
-from .develop import chosen_settings, develop
+from .develop import chosen_settings, develop, try_looks
 from .errors import ImagoError
 from .ops import Editor, explain, parse_ops, run_ops
 from .render import layer_bounds, lone_photo
@@ -102,39 +104,69 @@ class Imago:
         height: int | None = None,
         overwrite: bool = False,
     ) -> tuple[dict, Image.Image | None]:
-        """Give many photos the same edits and export each one."""
+        """Give up to 40 photos the same edits, export each one and show them on a contact sheet."""
+        info, thumbs = self.batch_all(
+            images, output, ops, look_from, format, quality, width, height, overwrite, limit=BATCH_LIMIT
+        )
+        return info, view.contact_sheet(thumbs) if thumbs else None
+
+    def batch_all(
+        self,
+        images: list[str],
+        output: str,
+        ops: list[Any] | None = None,
+        look_from: str | None = None,
+        format: str = "jpg",
+        quality: int = 92,
+        width: int | None = None,
+        height: int | None = None,
+        overwrite: bool = False,
+        skip_existing: bool = False,
+        limit: int | None = None,
+        progress: Callable[[str], None] = lambda line: None,
+    ) -> tuple[dict, list[tuple[str, Image.Image]]]:
+        """Give photos the same edits and export each one. Returns a report and a thumbnail of each result."""
         steps = list(ops or [])
         if look_from:
             photo = next((x for x in self.project(look_from).state.layers if isinstance(x.content, m.Raster)), None)
             if photo is None:
                 raise ImagoError(f"'{look_from}' has no photo to copy settings from")
-            steps.insert(0, {"op": "develop", "settings": chosen_settings(photo.content)})
+            settings = chosen_settings(photo.content)
+            if settings.get("lut"):
+                settings["lut"]["file"] = str(self.project(look_from).path / "assets" / settings["lut"]["file"])
+            steps.insert(0, {"op": "develop", "settings": settings})
         if not steps:
             raise ImagoError("give ops, look_from, or both")
         parse_ops(steps)
         if f".{format}" not in FORMATS:
             raise ImagoError(f"unknown format '{format}'; use one of {', '.join(f[1:] for f in FORMATS)}")
         files = self._find(images)
-        if len(files) > BATCH_LIMIT:
-            raise ImagoError(f"that matches {len(files)} photos; do at most {BATCH_LIMIT} per call")
+        if limit and len(files) > limit:
+            raise ImagoError(f"that matches {len(files)} photos; do at most {limit} per call")
         target = self.workspace.resolve(output)
         stems = [f.stem for f in files]
-        done, failed, thumbs = [], [], []
-        for path in files:
+        done, failed, thumbs, skipped = [], [], [], 0
+        for i, path in enumerate(files, 1):
             name = path.stem if stems.count(path.stem) == 1 else f"{path.stem}-{path.suffix[1:].lower()}"
             out = target / f"{name}.{format}"
+            if out.exists() and skip_existing:
+                skipped += 1
+                continue
             try:
+                if out == path:
+                    raise ImagoError("the output folder holds the original; pick another folder")
                 if out.exists() and not overwrite:
-                    raise ImagoError(f"'{out.name}' already exists; pass overwrite=true to replace it")
+                    raise ImagoError(f"'{out.name}' already exists; allow overwriting to replace it")
                 written, thumb = self._develop_file(path, steps, out, quality, width, height)
                 done.append({"from": path.name, "to": out.name, "size": written["size"]})
                 thumbs.append((out.name, thumb))
             except ImagoError as e:
                 failed.append({"from": path.name, "error": str(e)})
+            progress(f"{i}/{len(files)} {path.name}{' failed' if failed and failed[-1]['from'] == path.name else ''}")
             # A project and its renderer refer to each other, and hold hundreds of megabytes until collected.
             gc.collect()
         info = {"folder": str(target), "exported": done, **({"failed": failed} if failed else {})}
-        return info, view.contact_sheet(thumbs) if thumbs else None
+        return info | ({"skipped_existing": skipped} if skipped else {}), thumbs
 
     def _develop_file(
         self, path: Path, steps: list, out: Path, quality: int, width: int | None, height: int | None
@@ -147,9 +179,10 @@ class Imago:
             editor = Editor(p, self.workspace)
             run_ops(editor, parse_ops(steps))
             result = p.render(editor.state)
-            return _save(result, out, quality, width, height, "#ffffff"), view.fit_to(result, 600)
+            exif = _exif(editor.state)
+            return _save(result, out, quality, width, height, "#ffffff", exif), view.fit_to(result, 600)
 
-    def _find(self, patterns: list[str]) -> list[Path]:
+    def _find(self, patterns: list[str], kinds: set[str] = PICTURES) -> list[Path]:
         """Expand file names and patterns such as shoot/*.CR3, in order and without repeats."""
         found: dict[Path, None] = {}
         for pattern in patterns:
@@ -157,9 +190,9 @@ class Imago:
             where = self.workspace.resolve(folder or ".")
             wild = any(c in name for c in "*?[")
             matches = sorted(where.glob(name)) if wild and where.is_dir() else [where / name]
-            matches = [p for p in matches if p.suffix.lower() in PICTURES] if wild else matches
+            matches = [p for p in matches if p.suffix.lower() in kinds] if wild else matches
             if not matches:
-                raise ImagoError(f"no photos match '{pattern}'")
+                raise ImagoError(f"nothing usable matches '{pattern}'")
             found |= dict.fromkeys(self.workspace.resolve(str(p)) for p in matches)
         return list(found)
 
@@ -264,6 +297,18 @@ class Imago:
             out["stats"] = view.region_stats(image, view.clip_region(region, *image.size))
         return out
 
+    def try_luts(self, project: str, patterns: list[str]) -> tuple[dict, Image.Image]:
+        """A contact sheet of the photo under each LUT, next to the photo without one."""
+        p = self.project(project)
+        content = next((x.content for x in p.state.layers if isinstance(x.content, m.Raster)), None)
+        if content is None:
+            raise ImagoError("there is no photo to try LUTs on")
+        files = self._find(patterns, lut.EXTENSIONS)
+        looks = [None, *(lut.read(f) for f in files)]
+        pictures = try_looks(p.light(content), content, looks, 600)
+        sheet = view.contact_sheet(list(zip(["no LUT", *(f.stem for f in files)], pictures, strict=True)), 380)
+        return {"luts": [str(f) for f in files]}, sheet
+
     def history(self, project: str, action: str, to: str | int | None = None) -> dict:
         p = self.project(project)
         cursor = p.index["cursor"]
@@ -297,13 +342,19 @@ class Imago:
         if not kind:
             raise ImagoError(f"unknown format '{target.suffix}'; use one of {', '.join(FORMATS)}")
         if target.exists() and not overwrite:
-            raise ImagoError(f"'{path}' already exists; pass overwrite=true to replace it")
+            raise ImagoError(f"'{path}' already exists; allow overwriting to replace it")
         if not 1 <= quality <= 100:
             raise ImagoError("quality is 1 to 100")
         state = Editor(p, self.workspace).isolated(layers) if layers else p.state
         if bits == 16:
             return _export_16_bit(p, state, target, width, height)
-        return _save(p.render(state), target, quality, width, height, background)
+        return _save(p.render(state), target, quality, width, height, background, _exif(state))
+
+
+def _exif(state: m.State) -> bytes | None:
+    """The camera facts of the bottom photo."""
+    found = next((x.content.exif for x in state.layers if isinstance(x.content, m.Raster) and x.content.exif), None)
+    return base64.b64decode(found) if found else None
 
 
 def _peek(path: Path, workspace: Workspace) -> tuple[dict, Image.Image | None]:
@@ -326,7 +377,13 @@ def _peek(path: Path, workspace: Workspace) -> tuple[dict, Image.Image | None]:
 
 
 def _save(
-    image: Image.Image, target: Path, quality: int, width: int | None, height: int | None, background: str
+    image: Image.Image,
+    target: Path,
+    quality: int,
+    width: int | None,
+    height: int | None,
+    background: str,
+    exif: bytes | None = None,
 ) -> dict:
     """Encode a finished picture."""
     kind = FORMATS[target.suffix.lower()]
@@ -349,6 +406,8 @@ def _save(
     if opaque:
         image = image.convert("RGB")
     options: dict = {"icc_profile": ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()}
+    if exif:
+        options["exif"] = exif
     if kind in ("JPEG", "WEBP"):
         options["quality"] = quality
     if kind == "JPEG" and quality >= 90:
@@ -380,7 +439,7 @@ def _export_16_bit(p: Project, state: m.State, target: Path, width: int | None, 
         simple = simple and (c.raw or p.asset(c.asset).convert("RGBA").getchannel("A").getextrema()[0] == 255)
     if not simple:
         raise ImagoError("16-bit export works on one developed and optionally cropped photo; other layers are 8-bit")
-    rgb = develop(p.linear(c.asset), c, p.asset)[y : y + state.height, x : x + state.width]
+    rgb = develop(p.light(c), c, p.asset, p.lut)[y : y + state.height, x : x + state.width]
     if width or height:
         k = min(s / o for s, o in ((width, state.width), (height, state.height)) if s)
         if k > 1:

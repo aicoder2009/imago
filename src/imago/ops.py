@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image, ImageChops, ImageFilter, ImageOps
 from pydantic import Field, TypeAdapter, ValidationError, model_validator
 
-from . import develop, select
+from . import develop, lut, select
 from . import geometry as geo
 from . import model as m
 from .errors import ImagoError
@@ -118,6 +118,21 @@ class Editor:
         part = image.crop(box)
         content = m.Raster(asset=self.project.put(part), width=part.width, height=part.height)
         return self.add(content, name, above, matrix=geo.flat(geo.translate(box[0], box[1])), **fields)
+
+    def keep_lut(self, wanted: dict, current: m.Lut | None) -> dict:
+        """Copy a LUT into the project, or change how the current one is used."""
+        file = wanted.get("file")
+        if not file or (current and file == current.file):
+            if not current:
+                raise ImagoError("lut needs the path of a file; the photo has no LUT yet")
+            return current.model_dump() | {k: v for k, v in wanted.items() if v is not None}
+        path = self.workspace.resolve(file)
+        table = lut.load(path) if path.suffix == ".npz" else lut.read(path)
+        if lut.expects_log(table):
+            self.notes.append(
+                "this LUT crushes darks and blows out lights in a normal photo; it is probably made for log video"
+            )
+        return {"amount": 100, **wanted, "file": self.project.put_lut(table), "name": wanted.get("name") or path.stem}
 
     def warp_mask(self, name: str, matrix: np.ndarray, size: tuple[int, int], outside: int | None = None) -> str:
         """Carry a mask along with whatever it belongs to."""
@@ -679,6 +694,8 @@ class DevelopPhoto(m.Strict):
         changes = self.settings.model_dump(exclude_unset=True)
         if "color_mix" in changes:
             changes["color_mix"] = current.model_dump()["color_mix"] | changes["color_mix"]
+        if changes.get("lut"):
+            changes["lut"] = ed.keep_lut(changes["lut"], current.lut)
         balance = None
         if self.kelvin:
             if not (content.raw and content.raw.kelvin):
@@ -689,12 +706,35 @@ class DevelopPhoto(m.Strict):
             x, y = geo.project(to_photo, np.array([self.neutral_point], float))[0]
             if not (0 <= x < content.width and 0 <= y < content.height):
                 raise ImagoError("neutral_point is outside the photo")
-            balance = develop.neutral_at(ed.project.linear(content.asset), int(x), int(y))
+            balance = develop.neutral_at(ed.project.light(content), int(x), int(y))
             if balance is None:
                 raise ImagoError("that spot is black or clipped, so its color says nothing; pick a mid gray")
-        automatic = develop.auto_settings(ed.project.linear(content.asset), content) if self.auto else {}
+        automatic = develop.auto_settings(ed.project.light(content), content) if self.auto else {}
         balanced = dict(zip(("temperature", "tint"), balance, strict=True)) if balance else {}
         content.develop = m.Develop.model_validate(current.model_dump() | automatic | balanced | changes)
+
+
+class Clear(m.Strict):
+    """Make a photo clear: take out motion blur, soft focus and grain with a neural network on this computer.
+    Takes a minute or more. Works on the RAW data, so all develop settings still apply. Very long smears stay."""
+
+    op: Literal["clear"]
+    layer: LayerRef | None = Field(None, description="default: the bottom photo")
+    amount: float = Field(100, ge=0, le=100, description="0 removes it; changing only this is quick")
+    size: int | None = Field(
+        None, ge=512, le=6000, description="long side in px it works at, normally 2048; less is faster and undoes"
+        " longer smears, more reaches finer detail"
+    )  # fmt: skip
+
+    def run(self, ed: Editor) -> None:
+        content = _photo_layer(ed, self.layer).content
+        if self.amount == 0:
+            content.clear = None
+            return
+        done = content.clear
+        size = min(self.size or (done.size if done else 2048), max(content.width, content.height))
+        change = done.change if done and done.size == size else ed.project.find_blur(content, size)
+        content.clear = m.Clearing(change=change, size=size, amount=self.amount)
 
 
 class DevelopLocal(m.Strict):
@@ -1039,7 +1079,7 @@ Op = Annotated[
     AddImage | AddText | AddShape | AddFill | AddAdjustment | Paint | Heal | Clone
     | SetLayer | UpdateContent | Transform | Reorder | Duplicate | Delete | Merge
     | SetEffects | AddFilter | RemoveFilter
-    | DevelopPhoto | DevelopLocal | RemoveLocal
+    | DevelopPhoto | Clear | DevelopLocal | RemoveLocal
     | MaskFromSelection | MaskBrush | RemoveMask
     | SelectShape | SelectColor | SelectTones | SelectGradient | SelectObject | SelectLayer | ModifySelection | Deselect
     | Crop | ResizeCanvas | ResizeImage | RotateCanvas | Straighten,

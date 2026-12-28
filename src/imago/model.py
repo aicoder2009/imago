@@ -210,6 +210,12 @@ class Grading(Strict):
     highlights: Tone | None = None
 
 
+class Lut(Strict):
+    file: str | None = Field(None, description="path of a .cube file or Hald PNG; omit to keep the current LUT")
+    amount: float = Field(100, ge=0, le=100, description="strength of the look")
+    name: str | None = Field(None, description="defaults to the file name")
+
+
 class Develop(LocalSettings):
     color_noise: float = Field(0, ge=0, le=100, description="removes colored speckles")
     vignette: Percent = Field(0, description="negative darkens the corners")
@@ -219,6 +225,7 @@ class Develop(LocalSettings):
     )
     color_mix: dict[HueName, ColorShift] = Field({}, description="shift one color range")
     grading: Grading | None = Field(None, description="tint shadows, midtones or highlights")
+    lut: Lut | None = Field(None, description="a finished color look, applied after everything else; null removes it")
 
     @model_validator(mode="after")
     def _distinct(self):
@@ -249,6 +256,14 @@ class Shot(Strict):
     color: float = Field(1, description="color strength that matches the camera's own JPEG")
 
 
+class Clearing(Strict):
+    """The stored result of the clear op."""
+
+    change: str = Field(pattern=r"^[0-9a-f]{64}\.npz$")
+    size: int
+    amount: float
+
+
 # --- Layer content ---------------------------------------------------------------------------
 
 
@@ -258,12 +273,14 @@ class Raster(Strict):
     width: int
     height: int
     raw: Shot | None = None
+    exif: str | None = Field(None, description="camera facts that exports carry over, as base64")
+    clear: Clearing | None = None
     develop: Develop = Develop()
     local: list[LocalAdjustment] = []
 
     @property
     def untouched(self) -> bool:
-        return self.raw is None and not self.local and self.develop == Develop()
+        return self.raw is None and self.clear is None and not self.local and self.develop == Develop()
 
 
 class TextFields(Strict):

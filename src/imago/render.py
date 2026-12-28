@@ -195,9 +195,10 @@ def layer_bounds(layer: m.Layer, asset) -> geo.Box | None:
 class Renderer:
     """Renders states whose assets live in one project. Finished composites are cached."""
 
-    def __init__(self, asset, linear):
+    def __init__(self, asset, light, lut):
+        self.lut = lut
         self.asset = asset  # Loads stored pixels or a mask by name.
-        self.linear = linear  # Loads a photo as linear light.
+        self.light = light  # Loads a photo as linear light.
         self._photos: OrderedDict[str, Image.Image] = OrderedDict()
         self._cache: OrderedDict[str, Image.Image] = OrderedDict()
 
@@ -207,7 +208,7 @@ class Renderer:
             return self.asset(content.asset).convert("RGBA")
         key = content.model_dump_json()
         if key not in self._photos:
-            rgb = develop.develop(self.linear(content.asset), content, self.asset)
+            rgb = develop.develop(self.light(content), content, self.asset, self.lut)
             image = Image.fromarray(np.rint(rgb * 255).astype(np.uint8)).convert("RGBA")
             if content.raw is None:
                 image.putalpha(self.asset(content.asset).convert("RGBA").getchannel("A"))

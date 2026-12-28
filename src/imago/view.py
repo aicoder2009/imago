@@ -170,7 +170,10 @@ def describe_layer(layer: m.Layer, asset) -> dict:
         content = {"original_size": [c.width, c.height]}
         if c.raw:
             content["raw"] = c.raw.model_dump(exclude_none=True, exclude={"baseline", "color"})
+        if c.clear:
+            content["clear"] = {"amount": c.clear.amount, "size": c.clear.size}
         if changed := c.develop.model_dump(exclude_defaults=True):
+            changed.get("lut", {}).pop("file", None)  # An internal name, which would only confuse.
             content["develop"] = changed
         if c.local:
             content["local"] = [

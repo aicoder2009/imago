@@ -13,6 +13,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from . import lut as luts
 from . import model as m
 from .pixels import monotone_curve, to_linear, to_srgb
 
@@ -262,7 +263,13 @@ def _grade(v: np.ndarray, g: m.Grading) -> np.ndarray:
 # --- The whole way ---------------------------------------------------------------------------
 
 
-def _render(x: np.ndarray, s: m.Develop, shot: m.Shot | None, frame: tuple[int, int, int, int]) -> np.ndarray:
+def _render(
+    x: np.ndarray,
+    s: m.Develop,
+    shot: m.Shot | None,
+    frame: tuple[int, int, int, int],
+    look: luts.Table | None = None,
+) -> np.ndarray:
     """Develop one piece of a photo. `frame` is (full width, full height, left, top) of that piece."""
     full_w, full_h, left, top_ = frame
     side = max(full_w, full_h)
@@ -342,7 +349,10 @@ def _render(x: np.ndarray, s: m.Develop, shot: m.Shot | None, frame: tuple[int, 
         v = gray + (v - gray) * np.maximum(1 + s.saturation / 100 + s.vibrance / 100 * muted, 0)
     if s.grading:
         v = _grade(v, s.grading)
-    return np.clip(v, 0, 1).astype(np.float32)
+    v = np.clip(v, 0, 1).astype(np.float32)
+    if s.lut and look:
+        v = np.clip(luts.apply(v, look, s.lut.amount / 100), 0, 1)
+    return v
 
 
 def combine(base: m.Develop, offset: m.LocalSettings) -> m.Develop:
@@ -354,7 +364,13 @@ def combine(base: m.Develop, offset: m.LocalSettings) -> m.Develop:
     return base.model_copy(update=values)
 
 
-def _render_area(linear: np.ndarray, s: m.Develop, shot: m.Shot | None, box: tuple[int, int, int, int]) -> np.ndarray:
+def _render_area(
+    linear: np.ndarray,
+    s: m.Develop,
+    shot: m.Shot | None,
+    box: tuple[int, int, int, int],
+    look: luts.Table | None = None,
+) -> np.ndarray:
     """Develop the part of a photo inside a box, in bands that run in parallel and overlap enough to match."""
     h, w = linear.shape[:2]
     step = _step(max(w, h))
@@ -366,7 +382,7 @@ def _render_area(linear: np.ndarray, s: m.Develop, shot: m.Shot | None, box: tup
 
     def band(start: int, stop: int) -> None:
         top, bottom = max(0, start - pad) // step * step, min(h, -(-(stop + pad) // step) * step)
-        part = _render(linear[top:bottom, left:right], s, shot, (w, h, left, top))
+        part = _render(linear[top:bottom, left:right], s, shot, (w, h, left, top), look)
         out[start - y0 : stop - y0] = part[start - top : stop - top, x0 - left : x1 - left]
 
     workers = min(8, os.cpu_count() or 1)
@@ -376,11 +392,12 @@ def _render_area(linear: np.ndarray, s: m.Develop, shot: m.Shot | None, box: tup
     return out
 
 
-def develop(linear: np.ndarray, content: m.Raster, mask) -> np.ndarray:
-    """The finished photo, sRGB-encoded float32 in 0..1. `mask` loads a local adjustment's mask."""
+def develop(linear: np.ndarray, content: m.Raster, mask, lut) -> np.ndarray:
+    """The finished photo, sRGB-encoded float32 in 0..1. `mask` and `lut` load what the settings refer to."""
     h, w = linear.shape[:2]
     settings = content.develop
-    out = _render_area(linear, settings, content.raw, (0, 0, w, h))
+    look = lut(settings.lut.file) if settings.lut else None
+    out = _render_area(linear, settings, content.raw, (0, 0, w, h), look)
     plain = out.copy() if len(content.local) > 1 else out
     for local in content.local:
         area = mask(local.mask)
@@ -388,11 +405,22 @@ def develop(linear: np.ndarray, content: m.Raster, mask) -> np.ndarray:
         if box is None:
             continue
         x0, y0, x1, y1 = box
-        part = _render_area(linear, combine(settings, local.settings), content.raw, box)
+        part = _render_area(linear, combine(settings, local.settings), content.raw, box, look)
         amount = np.asarray(area.crop(box), np.float32)[..., None] / 255
         # Where local adjustments overlap, each adds its own change.
         out[y0:y1, x0:x1] += (part - plain[y0:y1, x0:x1]) * amount
     return np.clip(out, 0, 1, out=out)
+
+
+def try_looks(linear: np.ndarray, content: m.Raster, looks: list[luts.Table | None], size: int) -> list[Image.Image]:
+    """Small versions of a photo, one for each look."""
+    h, w = linear.shape[:2]
+    k = min(1.0, size / max(h, w))
+    small = cv2.resize(linear, (max(1, round(w * k)), max(1, round(h * k))), interpolation=cv2.INTER_AREA)
+    plain = content.develop.model_copy(update={"lut": None})
+    base = _render(small, plain, content.raw, (*small.shape[1::-1], 0, 0))
+    pictures = [np.clip(luts.apply(base, x, 1), 0, 1) if x else base for x in looks]
+    return [Image.fromarray(np.rint(p * 255).astype(np.uint8)) for p in pictures]
 
 
 # --- Reading a photo ---------------------------------------------------------------------------

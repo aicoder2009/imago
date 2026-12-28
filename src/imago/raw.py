@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import io
+import re
 import struct
 from pathlib import Path
 
@@ -22,6 +24,11 @@ EXTENSIONS = {
 SRGB_TO_XYZ = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]])
 Tag = ExifTags.Base
 IFD = ExifTags.IFD
+KEPT_DETAIL = (
+    Tag.DateTimeOriginal, Tag.DateTimeDigitized, Tag.OffsetTimeOriginal, Tag.SubsecTimeOriginal,
+    Tag.ExposureTime, Tag.FNumber, Tag.ExposureProgram, Tag.ISOSpeedRatings, Tag.ExposureBiasValue,
+    Tag.MeteringMode, Tag.FocalLength, Tag.FocalLengthIn35mmFilm, Tag.LensMake, Tag.LensModel,
+)  # fmt: skip
 
 
 def is_raw(path: Path) -> bool:
@@ -138,7 +145,51 @@ def exif_facts(exif: Image.Exif) -> dict:
     detail = exif.get_ifd(IFD.Exif)
     maker, model = _text(exif.get(Tag.Make)), _text(exif.get(Tag.Model))
     camera = model if model.lower().startswith(maker.lower().split(" ")[0]) else f"{maker} {model}".strip()
-    return {"camera": camera, "lens": _text(detail.get(Tag.LensModel)), "taken": _text(exif.get(Tag.DateTime)) or None}
+    taken = _text(detail.get(Tag.DateTimeOriginal)) or _text(exif.get(Tag.DateTime))
+    return {
+        "camera": camera,
+        "lens": _text(detail.get(Tag.LensModel)),
+        "iso": _number(detail.get(Tag.ISOSpeedRatings), int),
+        "shutter": _shutter(_number(detail.get(Tag.ExposureTime)) or 0),
+        "aperture": _number(detail.get(Tag.FNumber)),
+        "focal_length": _number(detail.get(Tag.FocalLength)),
+        "taken": re.sub(r"^(\d{4}):(\d\d):", r"\1-\2-", taken) or None,
+    }
+
+
+def _number(value, kind=float):
+    try:
+        return round(kind(value[0] if isinstance(value, tuple) else value), 2)
+    except (TypeError, ValueError, ZeroDivisionError, IndexError):
+        return None
+
+
+def exif_to_keep(path: Path, shot: m.Shot | None) -> str | None:
+    """When and with what a photo was taken, for its exports. Leaves out where: location is private."""
+    kept = Image.Exif()
+    try:
+        with Image.open(path) as image:
+            source = image.getexif()
+            detail = source.get_ifd(IFD.Exif)
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        source, detail = {}, {}
+    if shot and not source.get(Tag.DateTime):
+        taken = re.sub(r"^(\d{4})-(\d\d)-", r"\1:\2:", shot.taken or "")
+        source = {Tag.Model: shot.camera, Tag.DateTime: taken}
+        detail = {Tag.DateTimeOriginal: taken, Tag.LensModel: shot.lens, Tag.ISOSpeedRatings: shot.iso}
+    for tag in (Tag.Make, Tag.Model, Tag.DateTime, Tag.Artist, Tag.Copyright):
+        if value := source.get(tag):
+            kept[tag] = value
+    into = kept.get_ifd(IFD.Exif)
+    for tag in KEPT_DETAIL:
+        if value := detail.get(tag):
+            into[tag] = value
+    if not kept and not into:
+        return None
+    try:
+        return base64.b64encode(kept.tobytes()).decode()
+    except (TypeError, ValueError, struct.error):
+        return None  # Odd tags in one file are no reason to refuse the photo.
 
 
 def _shutter(seconds: float) -> str | None:
