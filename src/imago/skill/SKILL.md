@@ -97,9 +97,9 @@ Find out why it is unclear, since each cause has its own cure. Zoom in to tell t
 imago edit work/a.imago '[{"op": "clear"}]'
 ```
 
-- `clear` runs a neural network on this computer, on the RAW data, so every develop setting still works afterwards. It takes from one to several minutes for a full photo. Allow the command ten minutes, or run it in the background. The first use downloads a 92 MB model.
-- Lower `size` for long smears (1200 to 1600) and raise it for fine detail (3000 and up, slower). Changing only `amount` afterwards is quick.
-- Compare before and after at full zoom. If texture looks painted or faces look different, lower `amount` to 40 to 70 or remove it with 0. Never leave a changed face in a photo.
+- `clear` finds the blur with a neural network on this computer. If the whole camera shook, it then measures the path and reverses it, which brings back real detail. It uses the RAW data, so every develop setting still works afterwards. It works at full size and takes about ten minutes for an 18 megapixel photo on four cores, so run it in the background and wait for it. The first use downloads a 92 MB model.
+- `"size": 2048` gives a quick draft and copes better with long smears, but the photo then stays soft when someone zooms in. Leave `size` out for the final version. Changing only `amount` afterwards is quick.
+- Judge the result at actual size, since a preview of the whole photo hides blur: `imago view work/a.imago --region X Y 1000 1000` on the subject, before and after. If texture looks painted or faces look different, lower `amount` to 40 to 70 or remove it with 0. Never leave a changed face in a photo.
 - It cannot rescue everything. A smear many times longer than the detail stays a smear. Say so, and suggest a sharper frame from the same series if there is one.
 - After `clear`, set `noise_reduction` to 0 to 10 and keep `sharpening` under 50.
 
@@ -151,7 +151,7 @@ imago batch 'photos/*.CR2' --ops '[{"op": "develop", "auto": true, "settings": {
 
 1. Compare with the start: `imago view work/a.imago --compare-to 1`. It should be clearly better and still the same scene.
 2. Zoom into the subject once, looking for halos, noise and odd color.
-3. Export. JPEG at quality 92 suits most uses. For more editing elsewhere, export a `.tif` with `--bits 16`. For the web, add `--width 2048`.
+3. Export. JPEG at quality 92 suits most uses. For more editing elsewhere, export a `.tif` with `--bits 16`. For the web, add `--width 2048`. To deliver larger than the photo, such as 8K, clear it first, then export with `--width 7680 --enhance`, which keeps edges crisp. It cannot add detail the camera missed.
 4. Say what you changed and why in a sentence or two, and where the files are.
 
 Exports keep the date, camera and exposure facts, and leave out the location. There is no way to write edits back into a RAW file, and no need: the project keeps the RAW untouched next to its settings.

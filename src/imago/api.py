@@ -19,6 +19,7 @@ from pydantic import ValidationError
 from . import lut, raw, view
 from . import model as m
 from .develop import chosen_settings, develop, try_looks
+from .enlarge import enlarge
 from .errors import ImagoError
 from .ops import Editor, explain, parse_ops, run_ops
 from .render import layer_bounds, lone_photo
@@ -335,6 +336,7 @@ class Imago:
         background: str = "#ffffff",
         overwrite: bool = False,
         bits: Literal[8, 16] = 8,
+        enhance: bool = False,
     ) -> dict:
         p = self.project(project)
         target = self.workspace.resolve(path)
@@ -346,9 +348,12 @@ class Imago:
         if not 1 <= quality <= 100:
             raise ImagoError("quality is 1 to 100")
         state = Editor(p, self.workspace).isolated(layers) if layers else p.state
+        larger = (width or 0) > p.state.width or (height or 0) > p.state.height
+        if enhance and (bits == 16 or not larger):
+            raise ImagoError("enhance is for 8-bit exports with a width or height larger than the canvas")
         if bits == 16:
             return _export_16_bit(p, state, target, width, height)
-        return _save(p.render(state), target, quality, width, height, background, _exif(state))
+        return _save(p.render(state), target, quality, width, height, background, _exif(state), enhance)
 
 
 def _exif(state: m.State) -> bytes | None:
@@ -384,6 +389,7 @@ def _save(
     height: int | None,
     background: str,
     exif: bytes | None = None,
+    enhance: bool = False,
 ) -> dict:
     """Encode a finished picture."""
     kind = FORMATS[target.suffix.lower()]
@@ -392,7 +398,12 @@ def _save(
         size = max(1, round(image.width * k)), max(1, round(image.height * k))
         if size[0] * size[1] > m.MAX_PIXELS or k <= 0:
             raise ImagoError("the export size is out of range")
-        image = image.convert("RGBa").resize(size, Image.Resampling.LANCZOS).convert("RGBA")
+        if enhance and k > 1:
+            if image.getchannel("A").getextrema()[0] < 255:
+                raise ImagoError("enhance works on pictures without transparency")
+            image = enlarge(image, size).convert("RGBA")
+        else:
+            image = image.convert("RGBa").resize(size, Image.Resampling.LANCZOS).convert("RGBA")
     opaque = image.getchannel("A").getextrema()[0] == 255
     notes = []
     if kind == "JPEG" and not opaque:

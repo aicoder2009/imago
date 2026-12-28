@@ -128,7 +128,7 @@ def write_asset(project: Path, image: Image.Image) -> str:
     return file.name
 
 
-def _gain(content: m.Raster) -> float:
+def _brightness(content: m.Raster) -> float:
     return 2.0 ** (content.raw.baseline if content.raw else 0)
 
 
@@ -211,20 +211,24 @@ class Project:
         if key not in self._linear:
             try:
                 with np.load(self.path / "assets" / c.change, allow_pickle=False) as f:
-                    change = f["change"]
+                    change, gain = f["change"], float(f["gain"]) if "gain" in f else _brightness(content)
             except (OSError, ValueError, KeyError, zipfile.BadZipFile):
                 raise ImagoError("the project is missing what the clear op found; run it again") from None
-            self._keep_linear(key, clear.apply(self.linear(content.asset), change, _gain(content), c.amount / 100))
+            self._keep_linear(key, clear.apply(self.linear(content.asset), change, gain, c.amount / 100))
         self._linear.move_to_end(key)
         return self._linear[key]
 
     def find_blur(self, content: m.Raster, size: int) -> str:
-        """Work out how to clear up a photo and store that. Takes a minute or more."""
-        change = clear.difference(self.linear(content.asset), _gain(content), size)
+        """Work out how to clear up a photo and store that. Takes several minutes."""
+        linear = self.linear(content.asset)
+        # Bright enough to see well, but not so bright that detail in the highlights of a RAW file clips.
+        brightest = max(float(np.percentile(linear[::4, ::4], 99.9)), 1e-3)
+        gain = min(_brightness(content), 1 / brightest)
+        change = clear.difference(linear, gain, size)
         name = f"{hashlib.sha256(repr(change.shape).encode() + change.tobytes()).hexdigest()}.npz"
         file = self.path / "assets" / name
         temp = file.with_name(f".{file.stem}.{os.getpid()}.tmp.npz")
-        np.savez_compressed(temp, change=change)
+        np.savez_compressed(temp, change=change, gain=gain)
         os.replace(temp, file)
         return name
 

@@ -132,3 +132,16 @@ def test_exports_keep_when_but_not_where(app, tmp_path):
     assert kept[0x0110] == "Camera X" and kept.get_ifd(0x8769)[0x9003] == "2026:01:02 03:04:05"
     assert 0x0112 not in kept and not kept.get_ifd(0x8825)
     assert Image.open(tmp_path / "o.jpg").size == (20, 40)
+
+
+def test_enhanced_enlargement_is_seamless_and_true_to_the_picture(app, photo, tmp_path):
+    app.create("e.imago", "photo.png", None, None, None)
+    done = app.export("e.imago", "big.png", width=700, enhance=True)
+    assert done["size"] == [700, 420]
+    big = Image.open(tmp_path / "big.png")
+    plain = np.asarray(Image.open(photo).resize((700, 420), Image.Resampling.LANCZOS), int)
+    assert np.abs(np.asarray(big, int) - plain).mean() < 3
+    columns = np.asarray(big.convert("L"), int)[:60].mean(0)  # Tiles meet at 512, where the photo is a smooth ramp.
+    assert abs(columns[512] - columns[511]) < 2.5
+    with pytest.raises(ImagoError, match="larger than the canvas"):
+        app.export("e.imago", "small.png", width=100, enhance=True)

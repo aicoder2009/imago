@@ -42,7 +42,8 @@ The `develop` operation works like Lightroom's Develop panel, on RAW files and o
 - **Color:** vibrance, saturation, eight color ranges, color grading, black and white
 - **Detail:** texture, clarity, dehaze, sharpening, noise reduction, vignette
 - **LUTs:** `.cube` files and Hald PNGs, at any strength, with `imago luts` to compare several on one sheet
-- **Clear:** the `clear` op removes motion blur, soft focus and grain with a neural network that runs on your computer
+- **Clear:** the `clear` op removes motion blur, soft focus and grain with a neural network that runs on your computer, and reverses camera shake exactly where it can measure it
+- **Enlarge:** `imago export --width 7680 --enhance` goes beyond the size of the photo and keeps edges crisp
 - **Part of a photo:** select a subject, a sky, a color or a brightness range, then use `develop_local`
 
 RAW files are read at the sensor's full depth in linear light, so highlights that look white in the camera's JPEG can often be brought back. The settings are stored next to the untouched RAW data and can be changed at any time.
@@ -95,7 +96,7 @@ imago export poster.imago poster.png
 - **Redaction:** a project folder keeps the original pixels, or the whole RAW file, under any blur or pixelation. Share the exported file, not the project.
 - **Cutting out objects:** `select_object` uses GrabCut, a classic algorithm rather than a neural network. It does well on objects that stand out from their background and struggles with hair and with low contrast.
 - **Removing objects:** `clone` and `heal` reuse pixels that are already in the picture. Imago does not generate new content.
-- **Clear:** the first use downloads a 92 MB model. A full photo takes from one to several minutes. It recovers moderate blur; a long smear stays a smear. It does not run on Macs with an Intel processor.
+- **Clear:** the first use downloads a 92 MB model. An 18 megapixel photo takes about ten minutes on four cores. It recovers moderate blur; a long smear stays a smear. It does not run on Macs with an Intel processor.
 - **RAW support:** Imago reads RAW files with [LibRaw](https://www.libraw.org/supported-cameras), which covers most cameras. It has been tested with Canon CR2, Nikon NEF and DNG files. Colors come close to the camera's JPEG but will not match Adobe's profiles, and there are no lens corrections yet.
 - **Precision:** developing runs in floating point. Layers, masks and filters are composited at 8 bits per channel, and output is sRGB. JPEG and PNG files are read at 8 bits.
 - **Limits:** up to 65 megapixels. It does not read PSD or HEIC files, or Lightroom's XMP settings. Exports keep the camera, date and exposure, and leave out the location.
@@ -111,4 +112,4 @@ uv run ruff check .
 
 A project is a folder. `states/` holds one immutable JSON file per step, `assets/` holds pixels named by their hash, and `project.json` points at the current step. The code follows the same split: `model.py` describes a document, `ops.py` edits the description, and `render.py` turns it into pixels. `raw.py` reads camera files and `develop.py` holds the develop pipeline. The skill is in `src/imago/skill`.
 
-The aurora was photographed from the International Space Station by NASA (ISS030-E-122639, public domain). The RAW file comes from the [rawpy](https://github.com/letmaik/rawpy) test suite. The coffee photo is from [scikit-image](https://github.com/scikit-image/scikit-image), by Rachel Michetti, released under CC0. The `clear` operation uses [NAFNet](https://github.com/megvii-research/NAFNet) in the ONNX version from [OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/deblurring_nafnet), under the MIT license.
+The aurora was photographed from the International Space Station by NASA (ISS030-E-122639, public domain). The RAW file comes from the [rawpy](https://github.com/letmaik/rawpy) test suite. The coffee photo is from [scikit-image](https://github.com/scikit-image/scikit-image), by Rachel Michetti, released under CC0. The `clear` operation uses [NAFNet](https://github.com/megvii-research/NAFNet) in the ONNX version from [OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/deblurring_nafnet), under the MIT license. Enlarging uses realesr-general-x4v3 from [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN), under the BSD 3-Clause license.

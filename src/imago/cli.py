@@ -82,6 +82,7 @@ def _parser() -> argparse.ArgumentParser:
     out.add_argument("output", help="a .jpg, .png, .webp or .tif file")
     _size_options(out)
     out.add_argument("--bits", type=int, default=8, choices=[8, 16], help="16 is for PNG and TIFF")
+    out.add_argument("--enhance", action="store_true", help="when enlarging, keep edges crisp with a neural network")
     out.add_argument("--layers", nargs="+", metavar="LAYER", help="export only these layers")
     out.add_argument("--background", default="#ffffff", help="color behind transparency in a JPEG")
 
@@ -235,7 +236,16 @@ def _run(a: argparse.Namespace) -> object:
             return _preview(app, a.project, info) if a.action in ("undo", "redo", "go_to") else info
         case "export":
             return app.export(
-                a.project, a.output, a.quality, a.width, a.height, a.layers, a.background, a.overwrite, a.bits
+                a.project,
+                a.output,
+                a.quality,
+                a.width,
+                a.height,
+                a.layers,
+                a.background,
+                a.overwrite,
+                a.bits,
+                a.enhance,
             )
         case "batch":
             return _batch(app, a)

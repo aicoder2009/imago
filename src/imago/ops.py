@@ -716,15 +716,17 @@ class DevelopPhoto(m.Strict):
 
 class Clear(m.Strict):
     """Make a photo clear: take out motion blur, soft focus and grain with a neural network on this computer.
-    Takes a minute or more. Works on the RAW data, so all develop settings still apply. Very long smears stay."""
+    Takes several minutes. Works on the RAW data, so all develop settings still apply. Very long smears stay."""
 
     op: Literal["clear"]
     layer: LayerRef | None = Field(None, description="default: the bottom photo")
     amount: float = Field(100, ge=0, le=100, description="0 removes it; changing only this is quick")
     size: int | None = Field(
-        None, ge=512, le=6000, description="long side in px it works at, normally 2048; less is faster and undoes"
-        " longer smears, more reaches finer detail"
-    )  # fmt: skip
+        None,
+        ge=512,
+        description="long side in px it works at, normally the whole photo; around 2000 is several times faster and"
+        " undoes longer smears, but leaves the photo soft at full size",
+    )
 
     def run(self, ed: Editor) -> None:
         content = _photo_layer(ed, self.layer).content
@@ -732,7 +734,7 @@ class Clear(m.Strict):
             content.clear = None
             return
         done = content.clear
-        size = min(self.size or (done.size if done else 2048), max(content.width, content.height))
+        size = min(self.size or (done.size if done else m.MAX_SIDE), max(content.width, content.height))
         change = done.change if done and done.size == size else ed.project.find_blur(content, size)
         content.clear = m.Clearing(change=change, size=size, amount=self.amount)
 

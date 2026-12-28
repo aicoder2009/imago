@@ -19,6 +19,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from . import shake
 from .errors import ImagoError
 from .pixels import to_linear, to_srgb
 
@@ -110,7 +111,12 @@ def difference(linear: np.ndarray, gain: float, size: int) -> np.ndarray:
     if k < 1:
         small = cv2.resize(linear, (max(1, round(w * k)), max(1, round(h * k))), interpolation=cv2.INTER_AREA)
     seen = to_srgb(small * gain).astype(np.float32)
-    change = _restore(seen) - seen
+    better = _restore(seen)
+    path = shake.find_path(seen, better)
+    if path is not None:
+        _log("the camera shook the same way everywhere; reversing its path")
+        better = shake.undo(seen, better, path)
+    change = better - seen
     # Clearing moves detail around but has no business changing the color or brightness of whole areas.
     change -= cv2.GaussianBlur(change, (0, 0), max(small.shape[:2]) * 0.02)
     return change.astype(np.float16)
