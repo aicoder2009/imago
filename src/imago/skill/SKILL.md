@@ -58,7 +58,7 @@ Each step changes how the next one looks. Set light first, color second, detail 
 | Subject lost in the dark | `shadows` up | 15 to 50 | Hazy, noisy, "HDR" |
 | Flat and gray | `blacks` down, `whites` up, `contrast` | -10 to -40, 5 to 25, 5 to 25 | Solid black patches |
 | Everything too blue or too yellow | `temperature` | ±3 to 20 | Orange snow, gray skin |
-| Green or pink cast | `tint` | ±3 to 12 | The opposite cast |
+| Green or pink cast | `tint` | ±2 to 8 | The opposite cast |
 | Dull color | `vibrance`, before `saturation` | 10 to 30, 0 to 10 | Neon grass, electric sky |
 | One color is wrong | `color_mix` for that color | ±10 to 40 | Blotchy edges |
 | Distant scene looks washed out | `dehaze` | 10 to 35 | Dark, purple sky |
@@ -66,6 +66,7 @@ Each step changes how the next one looks. Set light first, color second, detail 
 | Eye drifts to the corners | `vignette` | -8 to -20 | A visible dark ring |
 
 - **White balance:** `neutral_point` takes a spot that should be gray and is neither black nor clipped, for example `{"op": "develop", "neutral_point": [2400, 1800]}`. On RAW files `kelvin` also works; higher is warmer. Do not neutralize light that is the point of the photo, such as sunset, candles or blue hour. Snow in open shade is a little blue in life; take out most of the cast, not all of it.
+- **Move one slider at a time:** first `temperature` alone until snow, cloud or stone looks neutral, then look, and touch `tint` only if a green or pink cast is left. Raising both at once easily turns a photo pink. Judge it on the whole frame and on a neutral spot with `measure --point`.
 - **Snow, beaches and white rooms** should be bright. If snow looks gray, raise `exposure` or `whites`.
 - **Skin:** keep `clarity` and `texture` at 0 or slightly below, and use `vibrance` rather than `saturation`.
 - **High ISO** (`browse` and `create` report it): lift shadows less, since that is where the noise is.

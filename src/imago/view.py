@@ -123,7 +123,9 @@ def side_by_side(before: Image.Image, after: Image.Image) -> Image.Image:
     a, b = on_checkerboard(before), on_checkerboard(after)
     h = max(a.height, b.height)
     gap = max(4, (a.width + b.width) // 150)
-    out = Image.new("RGB", (a.width + gap + b.width, h), (255, 0, 200))
+    out = Image.new(
+        "RGB", (a.width + gap + b.width, h), (128, 128, 128)
+    )  # A color here would tint how the photos look.
     out.paste(a, (0, 0))
     out.paste(b, (a.width + gap, 0))
     return out
