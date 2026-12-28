@@ -1,10 +1,12 @@
+from types import SimpleNamespace
+
 import cv2
 import numpy as np
 import pytest
 from dng import write_dng
 from PIL import Image
 
-from imago import develop
+from imago import develop, raw
 from imago import model as m
 from imago.errors import ImagoError
 
@@ -218,3 +220,25 @@ def test_raw_color_follows_the_camera_preview():
     assert develop.match_color(linear, vivid, m.Shot()) == pytest.approx(1.2, abs=0.06)
     assert develop.match_color(linear, vivid.convert("L"), m.Shot()) == 1
     assert develop.match_color(linear, None, m.Shot()) == 1
+
+
+def test_white_balance_leaves_blown_raw_highlights_white():
+    linear = np.full((200, 300, 3), 1.0, np.float32)
+    linear[100:] = 0.2
+    out = develop._render(linear, m.Develop(temperature=-40, highlights=-60), m.Shot(), (300, 200, 0, 0))
+    assert np.ptp(out[10, 150]) < 0.01
+    assert out[190, 150, 2] > out[190, 150, 0] + 0.05
+
+
+def test_clip_level_follows_the_file_not_the_format():
+    def clip(peak, known=None):
+        image = np.full((100, 100), 3000, np.uint16)
+        image[:20] = peak
+        return raw._clip_level(
+            SimpleNamespace(white_level=16383, raw_image_visible=image, camera_white_level_per_channel=known)
+        )
+
+    assert clip(12650) == 12650
+    assert clip(12650, [11222] * 4) == 12650
+    assert clip(6000, [11222] * 4) == 11222
+    assert clip(6000) == 16383

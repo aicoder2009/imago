@@ -270,7 +270,11 @@ def _render(x: np.ndarray, s: m.Develop, shot: m.Shot | None, frame: tuple[int, 
     h, w = x.shape[:2]
     raw = shot is not None
     gain = 2.0 ** (s.exposure + (shot.baseline if shot else 0))
+    blown = _smoothstep(_low(x), 0.75, 0.97)[..., None] if raw and (s.temperature or s.tint) else None
     x = cv2.transform(x, np.diag(balance(s.temperature, s.tint) * gain).astype(np.float32))
+    if blown is not None:
+        # Where the whole sensor clipped there is no color to rebalance, so white stays white.
+        x += (cv2.transform(x, WIDE_LUMA)[..., None] - x) * blown.astype(np.float32)
 
     if s.dehaze:
         # Haze lifts even the darkest channel, so the smoothed minimum estimates how much there is.

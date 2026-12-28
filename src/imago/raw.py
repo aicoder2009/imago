@@ -57,12 +57,30 @@ def decode(path: Path) -> np.ndarray:
             user_wb=wb,
             output_color=rawpy.ColorSpace.Rec2020,
             highlight_mode=rawpy.HighlightMode.Blend,
+            user_sat=_clip_level(raw) - round(np.mean(raw.black_level_per_channel)),
+            adjust_maximum_thr=0,
         )
     used = [v for v in wb if v > 0]
     # With highlights kept, LibRaw scales the strongest channel to fit, so undo that.
     out = pixels.astype(np.float32)
     out *= max(used) / min(used) / 65535
     return out
+
+
+def _clip_level(raw) -> int:
+    """The sensor value where white clips. Canon bodies move it with the ISO, well below what the format can hold,
+    and assuming too high a level turns blown skies pink."""
+    limit = int(raw.white_level)
+    visible = raw.raw_image_visible
+    if visible is None or visible.ndim != 2:
+        return limit
+    peak = int(visible.max())
+    known = [int(v) for v in raw.camera_white_level_per_channel or [] if v > 0]
+    if known and max(known) < limit:
+        # The file's own figure is where the sensor stops being linear, a little before it clips.
+        return min(max(peak, *known), limit)
+    piled = np.count_nonzero(visible >= peak - 8)
+    return peak if limit * 0.5 < peak < limit and piled > visible.size * 0.0005 else limit
 
 
 def _as_shot(raw) -> list[float]:
