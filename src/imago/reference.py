@@ -12,11 +12,11 @@ from .ops import OPS
 GROUPS = {
     "Develop": ("develop", "clear", "lens", "develop_local", "remove_local"),
     "Select": (
-        "select_object", "select_tones", "select_color", "select_gradient", "select_shape", "select_layer",
-        "modify_selection", "deselect",
+        "select_subject", "select_object", "select_brush", "select_tones", "select_color", "select_gradient",
+        "select_shape", "select_layer", "modify_selection", "deselect",
     ),
     "Canvas": ("crop", "straighten", "upright", "rotate_canvas", "resize_image", "resize_canvas"),
-    "Retouch": ("heal", "clone"),
+    "Retouch": ("remove", "heal", "clone"),
     "Create": ("add_image", "add_text", "add_shape", "add_fill", "add_adjustment", "paint"),
     "Arrange": ("set_layer", "update_content", "transform", "reorder", "duplicate", "delete", "merge"),
     "Style": ("set_effects", "add_filter", "remove_filter"),

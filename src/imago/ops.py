@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image, ImageChops, ImageFilter, ImageOps
 from pydantic import Field, TypeAdapter, ValidationError, model_validator
 
-from . import develop, lens, lut, raw, select, upright
+from . import develop, lens, lut, raw, select, upright, vision
 from . import geometry as geo
 from . import model as m
 from .errors import ImagoError
@@ -376,6 +376,25 @@ class Heal(m.Strict):
         _add_patch(
             ed, box, cv2.inpaint(np.ascontiguousarray(rgb), hole, 5, cv2.INPAINT_TELEA), mask, self.name or "heal"
         )
+
+
+class Remove(m.Strict):
+    """Take away what is selected and make up what was behind it, on a new layer. For people, signs, wires and
+    other things in the way. Select a little more than the object, including its shadow."""
+
+    op: Literal["remove"]
+    name: str | None = None
+
+    def run(self, ed: Editor) -> None:
+        mask = ed.need_selection()
+        picture = np.ascontiguousarray(np.asarray(ed.composite().convert("RGB")))
+        wanted = np.asarray(mask)
+        if (wanted > 16).mean() > 0.4:
+            raise ImagoError("too much is selected; remove works when most of the picture stays")
+        patch, soft, box = vision.fill(picture, wanted)
+        full = np.zeros(wanted.shape, np.uint8)
+        full[box[1] : box[3], box[0] : box[2]] = np.rint(soft * 255)
+        _add_patch(ed, box, patch, Image.fromarray(full), self.name or "removed")
 
 
 class Clone(m.Strict):
@@ -985,6 +1004,29 @@ class SelectObject(Selecting):
         ed.set_selection(found, self.mode, self.feather)
 
 
+class SelectSubject(Selecting):
+    """Select the main subject, found by a neural network, with soft edges around hair and fur. Invert the
+    selection with modify_selection to work on the background."""
+
+    op: Literal["select_subject"]
+    layer: LayerRef | None = Field(None, description="look at this layer alone instead of the visible result")
+
+    def run(self, ed: Editor) -> None:
+        ed.set_selection(vision.subject(ed.composite(self.layer)), self.mode, self.feather)
+
+
+class SelectBrush(Selecting):
+    """Select by painting over an area, such as a wire or a face."""
+
+    op: Literal["select_brush"]
+    strokes: list[Annotated[list[m.Point], Field(min_length=1)]] = Field(min_length=1)
+    size: float = Field(40, ge=1, le=4000)
+    hardness: float = Field(80, ge=0, le=100)
+
+    def run(self, ed: Editor) -> None:
+        ed.set_selection(select.brush(ed.size, self.strokes, self.size, self.hardness), self.mode, self.feather)
+
+
 class SelectLayer(Selecting):
     """Select the visible shape of a layer."""
 
@@ -1159,12 +1201,13 @@ class Upright(m.Strict):
 
 
 Op = Annotated[
-    AddImage | AddText | AddShape | AddFill | AddAdjustment | Paint | Heal | Clone
+    AddImage | AddText | AddShape | AddFill | AddAdjustment | Paint | Heal | Remove | Clone
     | SetLayer | UpdateContent | Transform | Reorder | Duplicate | Delete | Merge
     | SetEffects | AddFilter | RemoveFilter
     | DevelopPhoto | Clear | FixLens | DevelopLocal | RemoveLocal
     | MaskFromSelection | MaskBrush | RemoveMask
-    | SelectShape | SelectColor | SelectTones | SelectGradient | SelectObject | SelectLayer | ModifySelection | Deselect
+    | SelectSubject | SelectBrush | SelectShape | SelectColor | SelectTones | SelectGradient | SelectObject
+    | SelectLayer | ModifySelection | Deselect
     | Crop | ResizeCanvas | ResizeImage | RotateCanvas | Straighten | Upright,
     Field(discriminator="op"),
 ]  # fmt: skip
