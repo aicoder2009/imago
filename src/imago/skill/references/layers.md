@@ -12,9 +12,10 @@ imago export p.imago cutout.png
 ```
 
 - Look at the selection before you mask. Repeat `select_object` with `include` points on missed parts and `exclude` points on extras.
+- For people, animals, products and other clear subjects, `{"op": "select_subject"}` needs no box and follows hair and fur far better.
 - Plain backgrounds are easier the other way round: `select_color` on the background, then `mask` with `"mode": "hide"`.
 - `modify_selection` with `"grow": -2, "feather": 1` removes a thin rim of the old background.
-- Selection follows edges and contrast. Hair, glass and subjects that blend into the background come out rough. Say so if it matters.
+- `select_object` follows edges and contrast. Hair, glass and subjects that blend into the background come out rough. Say so if it matters.
 - PNG and WebP keep transparency. A JPEG gets `--background`, white by default.
 
 ## Compose
@@ -44,3 +45,9 @@ JSON
 ## Hide something for good
 
 `add_filter` with pixelate or blur hides details in the export only. The project still holds the original pixels, so share the exported file and never the project folder. For real secrets, cover them with an opaque shape.
+
+## Blending, looks and Photoshop files
+
+- Blend modes include all of Photoshop's common ones; `imago ops add_fill` lists them.
+- `add_adjustment` also has `color_balance`, `channel_mixer`, `gradient_map` for duotones and `photo_filter`. `add_filter` also has `motion_blur`, `median` and `high_pass`.
+- `imago export p.imago design.psd` writes layers, names, order, opacity, blending, clipping and masks. Text and shapes become pixels, and adjustment layers are merged with what lies under them.

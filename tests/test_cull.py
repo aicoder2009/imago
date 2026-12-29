@@ -28,6 +28,6 @@ def test_soft_and_repeated_photos_are_flagged(app, tmp_path):
     info, thumbs = app.cull(["*.png"])
     found = {e["file"]: e for e in info["report"]}
     assert found["b.png"]["keep"] and found["c.png"]["keep"] and info["keep"] == 2
-    assert "soft" in found["a.png"]["notes"] and "near repeat of b.png" in found["a.png"]["notes"]
+    assert "may be soft" in found["a.png"]["notes"] and "near repeat of b.png" in found["a.png"]["notes"]
     assert "very dark" in found["d.png"]["notes"] and len(thumbs) == 4
     assert cull.blur(Image.fromarray(scene(1))) < cull.SOFT < cull.blur(Image.fromarray(shoot["a.png"]))

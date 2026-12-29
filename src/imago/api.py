@@ -124,7 +124,7 @@ class Imago:
             best = min(members, key=lambda i: (bool(photos[i]["faults"]), photos[i]["blur"]))
             for i in members:
                 photo = photos[i]
-                notes = [*photo["faults"], *(["soft"] if photo["blur"] > cull.SOFT else [])]
+                notes = [*photo["faults"], *(["may be soft"] if photo["blur"] > cull.SOFT else [])]
                 if i != best:
                     notes.append(f"near repeat of {photos[best]['file']}")
                 entry = {"file": photo["file"], "keep": i == best and not notes, "blur": photo["blur"]}

@@ -1,6 +1,6 @@
 ---
 name: imago
-description: Edit photos and images from the shell with the imago command. Develops camera RAW files (CR2, CR3, NEF, ARW, DNG and more), JPEG, PNG, WebP and TIFF as Lightroom does, applies LUTs, clears up blur, grain and haze, edits whole folders in one style, and composes layers, cutouts and text as Photoshop does. Use it whenever someone wants photos edited, fixed, color graded, cropped, sharpened, retouched, matched or exported, or wants a poster, thumbnail or cutout made from an image.
+description: Edit photos and images from the shell with the imago command. Develops camera RAW files (CR2, CR3, NEF, ARW, DNG and more), JPEG, PNG, WebP and TIFF as Lightroom does, applies LUTs, clears up blur, grain and haze, edits whole folders in one style, and composes layers, cutouts and text as Photoshop does. Use it whenever someone wants photos edited, fixed, color graded, cropped, sharpened, retouched, matched or exported, wants people or objects removed, wants the best shots picked, brackets or panoramas merged, or wants a poster, thumbnail, cutout or Photoshop file made from an image.
 ---
 
 # Imago
@@ -70,7 +70,19 @@ Each step changes how the next one looks. Set light first, color second, detail 
 - **Snow, beaches and white rooms** should be bright. If snow looks gray, raise `exposure` or `whites`.
 - **Skin:** keep `clarity` and `texture` at 0 or slightly below, and use `vibrance` rather than `saturation`.
 - **High ISO** (`browse` and `create` report it): lift shadows less, since that is where the noise is.
-- **Horizon:** `straighten` takes degrees clockwise, usually less than 3. Crop to strengthen the subject, and keep the camera's proportions unless asked.
+
+## Fix the lens and the frame
+
+Do this after tone and color, and before selections and removals.
+
+```sh
+imago edit work/a.imago '[{"op": "lens"}, {"op": "straighten"}, {"op": "crop", "aspect": "4:5"}]'
+```
+
+- `lens` straightens what the lens bent, using a measured profile of the camera and lens. Some profiles also lighten dark corners and remove colored edges; many kit lenses only have the bending. Without a profile it says so, and `distortion` bends by hand. JPEGs straight from a camera may already be corrected, so compare.
+- `straighten` without `degrees` levels by the lines in the photo. Slanted trees and hills can fool it, so check the horizon and undo if it is worse.
+- `upright` makes leaning buildings stand straight. Use it on architecture, often at `amount` 70 to 90, not on landscapes.
+- `crop` with `aspect` takes the largest box of those proportions around the `focus` point or the selection. Keep the camera's proportions unless asked.
 
 ### Check with numbers
 
@@ -103,6 +115,20 @@ imago edit work/a.imago '[{"op": "clear"}]'
 - It cannot rescue everything. A smear many times longer than the detail stays a smear. Say so, and suggest a sharper frame from the same series if there is one.
 - After `clear`, set `noise_reduction` to 0 to 10 and keep `sharpening` under 50.
 
+## Remove things
+
+Select what should go, a little more than the object and including its shadow or reflection, then `remove`.
+
+```sh
+imago edit work/a.imago '[{"op": "select_object", "x": 900, "y": 1400, "width": 300, "height": 700}, {"op": "modify_selection", "grow": 12}]'
+imago view work/a.imago --selection
+imago edit work/a.imago '[{"op": "remove"}, {"op": "deselect"}]'
+```
+
+- `select_brush` paints over wires and other thin things. `select_subject` finds the main subject by itself.
+- `remove` makes up what was behind, on a new layer. It does well with sky, ground, water, walls and foliage, and badly with faces, writing and patterns that must line up. Zoom in afterwards. Say what you removed.
+- Do not remove or add things that change what a photo claims happened, such as people from a news or evidence photo.
+
 ## LUTs
 
 A LUT is a finished color look in a file: `.cube`, or a Hald PNG. Correct the photo first, then apply the look. A LUT on a photo with the wrong exposure or white balance only makes that worse.
@@ -129,7 +155,26 @@ imago edit work/a.imago '[{"op": "develop_local", "name": "sky", "settings": {"e
 - `develop_local` settings add to those of the whole photo. Keep them small, around half of what you would use globally.
 - Skies: `select_gradient`, full at `start` and gone at `end`, or `select_color` on the sky. Subjects: `select_object` with a box slightly larger than the subject. Bright or dark areas: `select_tones`.
 - Feather by 20 to 100 px for light. A visible edge around the adjustment means it is too strong or too hard.
-- Dust, wires, small distractions: select them, then `heal`. Larger objects: `clone` from a similar area.
+- To work on the background only: `select_subject`, then `modify_selection` with `"invert": true`.
+- Dust and tiny spots: `heal`. To copy a chosen area over something: `clone`.
+
+## Sort a shoot first
+
+```sh
+imago cull 'photos/*.CR2' --sheet /tmp/cull.jpg
+```
+
+It marks each photo `keep` or `check` for softness, bad exposure and near repeats, and changes nothing. It is a first pass, not a verdict: open the sheets, and zoom in before dropping anything it calls soft, since smooth subjects such as fabric, snow and fog can look soft to it. Never delete photos; edit the keepers and tell the person which you skipped and why.
+
+## Merge several shots
+
+```sh
+imago merge hdr 'photos/IMG_10[123].CR2' --output work/hdr.tif      # one scene at different exposures
+imago merge panorama 'photos/IMG_20*.JPG' --output work/pano.tif    # overlapping by about a third
+imago merge focus 'photos/IMG_30*.CR2' --output work/stack.tif      # focus moved between frames
+```
+
+Then open the result with `create` and edit it. The merge starts from each RAW file's default rendering.
 
 ## A whole folder
 
@@ -151,7 +196,7 @@ imago batch 'photos/*.CR2' --ops '[{"op": "develop", "auto": true, "settings": {
 
 1. Compare with the start: `imago view work/a.imago --compare-to 1`. It should be clearly better and still the same scene.
 2. Zoom into the subject once, looking for halos, noise and odd color.
-3. Export. JPEG at quality 92 suits most uses. For more editing elsewhere, export a `.tif` with `--bits 16`. For the web, add `--width 2048`. To deliver larger than the photo, such as 8K, clear it first, then export with `--width 7680 --enhance`, which keeps edges crisp. It cannot add detail the camera missed.
+3. Export. JPEG at quality 92 suits most uses. For someone who works in Photoshop, export a `.psd`, which keeps layers, masks and blending. For more editing elsewhere, export a `.tif` with `--bits 16`. For the web, add `--width 2048`. To deliver larger than the photo, such as 8K, clear it first, then export with `--width 7680 --enhance`, which keeps edges crisp. It cannot add detail the camera missed.
 4. Say what you changed and why in a sentence or two, and where the files are.
 
 Exports keep the date, camera and exposure facts, and leave out the location. There is no way to write edits back into a RAW file, and no need: the project keeps the RAW untouched next to its settings.
