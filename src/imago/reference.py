@@ -15,7 +15,7 @@ GROUPS = {
         "select_object", "select_tones", "select_color", "select_gradient", "select_shape", "select_layer",
         "modify_selection", "deselect",
     ),
-    "Canvas": ("crop", "straighten", "rotate_canvas", "resize_image", "resize_canvas"),
+    "Canvas": ("crop", "straighten", "upright", "rotate_canvas", "resize_image", "resize_canvas"),
     "Retouch": ("heal", "clone"),
     "Create": ("add_image", "add_text", "add_shape", "add_fill", "add_adjustment", "paint"),
     "Arrange": ("set_layer", "update_content", "transform", "reorder", "duplicate", "delete", "merge"),

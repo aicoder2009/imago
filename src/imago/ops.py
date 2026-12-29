@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image, ImageChops, ImageFilter, ImageOps
 from pydantic import Field, TypeAdapter, ValidationError, model_validator
 
-from . import develop, lens, lut, raw, select
+from . import develop, lens, lut, raw, select, upright
 from . import geometry as geo
 from . import model as m
 from .errors import ImagoError
@@ -1030,19 +1030,49 @@ class Deselect(m.Strict):
 
 
 class Crop(m.Strict):
-    """Crop the canvas. Layers keep their pixels outside the crop."""
+    """Crop the canvas, to a box or to proportions such as 4:5. Layers keep their pixels outside the crop."""
 
     op: Literal["crop"]
-    x: int
-    y: int
-    width: m.Side
-    height: m.Side
+    x: int | None = None
+    y: int | None = None
+    width: m.Side | None = None
+    height: m.Side | None = None
+    aspect: str | None = Field(
+        None, pattern=r"^\d+(\.\d+)?:\d+(\.\d+)?$",
+        description="width:height; takes the largest such box, so leave x, y, width and height out",
+    )  # fmt: skip
+    focus: m.Point | None = Field(
+        None, description="with aspect: keep this point near the middle; default is the selection, or the center"
+    )
+
+    @model_validator(mode="after")
+    def _one_way(self):
+        box = (self.x, self.y, self.width, self.height)
+        if (self.aspect and any(v is not None for v in box)) or (not self.aspect and any(v is None for v in box)):
+            raise ValueError("give either x, y, width and height, or aspect")
+        return self
 
     def run(self, ed: Editor) -> None:
         w, h = ed.size
-        if self.x < 0 or self.y < 0 or self.x + self.width > w or self.y + self.height > h:
+        x, y, cw, ch = self.x, self.y, self.width, self.height
+        if self.aspect:
+            a, b = (float(v) for v in self.aspect.split(":"))
+            if not (a and b):
+                raise ImagoError("aspect needs two numbers above zero")
+            cw, ch = min(w, max(1, round(h * a / b))), min(h, max(1, round(w * b / a)))
+            selected = ed.selection()
+            if self.focus:
+                fx, fy = self.focus
+            elif selected:
+                x0, y0, x1, y1 = selected.point(lambda v: 255 if v > 127 else 0).getbbox() or (0, 0, w, h)
+                fx, fy = (x0 + x1) / 2, (y0 + y1) / 2
+            else:
+                fx, fy = w / 2, h / 2
+            x = min(max(round(fx - cw / 2), 0), w - cw)
+            y = min(max(round(fy - ch / 2), 0), h - ch)
+        if x < 0 or y < 0 or x + cw > w or y + ch > h:
             raise ImagoError(f"the crop leaves the {w}x{h} canvas; use resize_canvas to add space")
-        ed.warp_canvas(geo.translate(-self.x, -self.y), self.width, self.height)
+        ed.warp_canvas(geo.translate(-x, -y), cw, ch)
 
 
 class ResizeCanvas(m.Strict):
@@ -1097,18 +1127,35 @@ class RotateCanvas(m.Strict):
 
 
 class Straighten(m.Strict):
-    """Rotate the image a little and crop away the empty corners, keeping its proportions."""
+    """Rotate the image a little and crop away the empty corners, keeping its proportions. Without degrees,
+    it levels the picture by the straight lines in it."""
 
     op: Literal["straighten"]
-    degrees: float = Field(ge=-45, le=45, description="clockwise")
+    degrees: float | None = Field(None, ge=-45, le=45, description="clockwise; omit to find it")
 
     def run(self, ed: Editor) -> None:
         w, h = ed.size
-        angle = math.radians(abs(self.degrees))
+        degrees = self.degrees
+        if degrees is None:
+            degrees = upright.tilt(ed.composite())
+            ed.notes.append(f"straightened by {degrees} degrees; check the horizon")
+        angle = math.radians(abs(degrees))
         k = 1 / (math.cos(angle) + math.sin(angle) * max(w / h, h / w))
         nw, nh = max(1, math.floor(w * k)), max(1, math.floor(h * k))
-        matrix = geo.translate(nw / 2, nh / 2) @ geo.rotate(self.degrees) @ geo.translate(-w / 2, -h / 2)
+        matrix = geo.translate(nw / 2, nh / 2) @ geo.rotate(degrees) @ geo.translate(-w / 2, -h / 2)
         ed.warp_canvas(matrix, nw, nh)
+
+
+class Upright(m.Strict):
+    """Make leaning buildings and trees stand up straight, as when the camera was tilted up, then crop away
+    the empty edges. Goes by the upright lines in the picture, so check the result."""
+
+    op: Literal["upright"]
+    amount: float = Field(100, gt=0, le=100, description="how far to go; 70 to 90 often looks more natural")
+
+    def run(self, ed: Editor) -> None:
+        matrix, width, height = upright.upright(ed.composite(), self.amount)
+        ed.warp_canvas(matrix, width, height)
 
 
 Op = Annotated[
@@ -1118,7 +1165,7 @@ Op = Annotated[
     | DevelopPhoto | Clear | FixLens | DevelopLocal | RemoveLocal
     | MaskFromSelection | MaskBrush | RemoveMask
     | SelectShape | SelectColor | SelectTones | SelectGradient | SelectObject | SelectLayer | ModifySelection | Deselect
-    | Crop | ResizeCanvas | ResizeImage | RotateCanvas | Straighten,
+    | Crop | ResizeCanvas | ResizeImage | RotateCanvas | Straighten | Upright,
     Field(discriminator="op"),
 ]  # fmt: skip
 OPS = TypeAdapter(list[Op])
