@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Imago works</title>
+<meta name="description" content="Imago is a photo editor for AI agents: part Lightroom, part Photoshop. It develops RAW files, retouches photos and builds layered images from the command line, on your own computer.">
+<link rel="icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Forum&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+<header class="bar"><a class="name" href="index.html">IMAGO</a><nav aria-label="Main"><a href="examples.html">Examples</a><a href="how.html" aria-current="page">How it works</a><a href="tools.html">Tools</a></nav><a class="b" href="https://github.com/aicoder2009/imago">GitHub</a><a class="b f" href="install.html">Install</a></header>
+<div class="wave" aria-hidden="true"></div>
+<main>
+<div class="head"><h1>How it works <span lang="la">GRADVS</span></h1><p>Your agent sends an edit, looks at the result, and decides what to do next. Here is one photo becoming a travel poster.</p></div>
+<section class="history">
+  <figure><img id="shot" src="img/step-7.webp" width="1100" height="1375" alt="The finished poster: the word Arizona stands behind the sandstone tower."></figure>
+  <div><h2 class="la"><span lang="la">HISTORIA</span><small>every step, and you can go back to any of them</small></h2><ol id="list"></ol></div>
+</section>
+<div class="sub"><h2><span lang="la">PROBATIO</span> It checks its own work</h2><p>Every edit leaves a preview to open and a short report to read. When something is off, the agent zooms in, measures, or goes back a step.</p></div>
+  <div class="three sees">
+    <figure><img src="img/view-grid.webp" width="800" height="800" loading="lazy" alt="The top of the poster with a coordinate grid over it."><figcaption><code>view --grid</code> Coordinates, so it can point at things.</figcaption></figure>
+    <figure><img src="img/view-region.webp" width="800" height="800" loading="lazy" alt="A close-up of the ledge where the rock overlaps the lettering."><figcaption><code>view --region</code> A closer look at an edge.</figcaption></figure>
+    <figure><pre tabindex="0">{
+  "step": 7,
+  "changed_percent": 3.15,
+  "changed_region":
+    [88, 489, 2595, 390],
+  "layers_added_or_changed": [{
+    "name": "title",
+    "kind": "text",
+    "content": {
+      "text": "ARIZONA",
+      "size": 530.0
+    }
+  }]
+}</pre><figcaption><code>edit</code> What changed, and where.</figcaption></figure>
+  </div>
+<div class="go"><a class="b f" href="install.html">Install Imago</a><a class="b" href="tools.html">See all the tools</a></div>
+</main>
+<div class="wave" aria-hidden="true"></div>
+<footer>Photographed on a road trip and edited with Imago. Lightroom and Photoshop are trademarks of Adobe, which is not connected to Imago.</footer>
+</div>
+<script src="main.js"></script>
+</body>
+</html>

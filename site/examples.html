@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Imago examples</title>
+<meta name="description" content="Imago is a photo editor for AI agents: part Lightroom, part Photoshop. It develops RAW files, retouches photos and builds layered images from the command line, on your own computer.">
+<link rel="icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Forum&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+<header class="bar"><a class="name" href="index.html">IMAGO</a><nav aria-label="Main"><a href="examples.html" aria-current="page">Examples</a><a href="how.html">How it works</a><a href="tools.html">Tools</a></nav><a class="b" href="https://github.com/aicoder2009/imago">GitHub</a><a class="b f" href="install.html">Install</a></header>
+<div class="wave" aria-hidden="true"></div>
+<main>
+<div class="head"><h1>Examples <span lang="la">EXEMPLA</span></h1><p>Drag across any photo. The left side is the RAW file with no edits, and the right side is what an agent made from it.</p></div>
+<div class="wall">
+<figure class="pic">
+  <div class="compare">
+    <img src="img/volcano-edited.webp" width="1600" height="1000" alt="A snow-covered volcano behind a line of bare burnt pines, under a streaked blue sky.">
+    <img class="raw" src="img/volcano-raw.webp" width="1600" height="1000" alt="The same photo as an unedited RAW file.">
+    <input type="range" min="0" max="100" value="50" aria-label="Compare RAW and edited: snowy volcano">
+    <span class="handle" aria-hidden="true"></span><span class="tag" style="left:12px" aria-hidden="true">RAW</span><span class="tag" style="right:12px" aria-hidden="true">Edited</span>
+  </div>
+  <figcaption><b lang="la">NIX</b> Snowy volcano. The yellow cast is gone, so the snow is white and the sky is blue. <code>exposure 0.1, contrast 12, highlights -45, whites 15, temperature -13, tint 15, vibrance 30, clarity 20, texture 15, dehaze 28, noise_reduction 25</code></figcaption>
+</figure>
+<figure class="pic">
+  <div class="compare">
+    <img src="img/road-edited.webp" width="1600" height="1000" loading="lazy" alt="A road curving toward snowy cliffs at dusk.">
+    <img class="raw" src="img/road-raw.webp" width="1600" height="1000" loading="lazy" alt="The same photo as an unedited RAW file.">
+    <input type="range" min="0" max="100" value="50" aria-label="Compare RAW and edited: winding road">
+    <span class="handle" aria-hidden="true"></span><span class="tag" style="left:12px" aria-hidden="true">RAW</span><span class="tag" style="right:12px" aria-hidden="true">Edited</span>
+  </div>
+  <figcaption><b lang="la">VIA</b> Winding road. The white sky still had its evening color.</figcaption>
+</figure>
+<figure class="pic">
+  <div class="compare">
+    <img src="img/towers-edited.webp" width="1600" height="1000" loading="lazy" alt="Two huge sandstone towers against a deep blue sky.">
+    <img class="raw" src="img/towers-raw.webp" width="1600" height="1000" loading="lazy" alt="The same photo as an unedited RAW file.">
+    <input type="range" min="0" max="100" value="50" aria-label="Compare RAW and edited: stone towers">
+    <span class="handle" aria-hidden="true"></span><span class="tag" style="left:12px" aria-hidden="true">RAW</span><span class="tag" style="right:12px" aria-hidden="true">Edited</span>
+  </div>
+  <figcaption><b lang="la">SAXVM</b> Stone towers. Cleaner rock, and a window reflection painted out.</figcaption>
+</figure>
+<figure class="pic">
+  <div class="compare">
+    <img src="img/dusk-edited.webp" width="1600" height="1000" loading="lazy" alt="A wide valley with patches of snow under a pink evening sky.">
+    <img class="raw" src="img/dusk-raw.webp" width="1600" height="1000" loading="lazy" alt="The same photo as an unedited RAW file.">
+    <input type="range" min="0" max="100" value="50" aria-label="Compare RAW and edited: valley at dusk">
+    <span class="handle" aria-hidden="true"></span><span class="tag" style="left:12px" aria-hidden="true">RAW</span><span class="tag" style="right:12px" aria-hidden="true">Edited</span>
+  </div>
+  <figcaption><b lang="la">VESPER</b> Valley at dusk. The pink band was there, just too pale to see.</figcaption>
+</figure>
+<figure class="pic">
+  <div class="compare">
+    <img src="img/mesa-edited.webp" width="1600" height="1000" loading="lazy" alt="A long red mesa above orange desert, under wisps of white cloud.">
+    <img class="raw" src="img/mesa-raw.webp" width="1600" height="1000" loading="lazy" alt="The same photo as an unedited RAW file.">
+    <input type="range" min="0" max="100" value="50" aria-label="Compare RAW and edited: red mesa">
+    <span class="handle" aria-hidden="true"></span><span class="tag" style="left:12px" aria-hidden="true">RAW</span><span class="tag" style="right:12px" aria-hidden="true">Edited</span>
+  </div>
+  <figcaption><b lang="la">TERRA</b> Red mesa. The sky is blue again, and the wire across it is gone.</figcaption>
+</figure>
+</div>
+<div class="sub"><h2><span lang="la">COLORES</span> One photo, five looks</h2><p>Each look is a handful of slider values. When you like one, your agent can apply it to the whole shoot.</p></div>
+<div id="looks" class="looks"></div>
+<div class="go"><a class="b f" href="install.html">Install Imago</a><a class="b" href="how.html">See how it works</a></div>
+</main>
+<div class="wave" aria-hidden="true"></div>
+<footer>Photographed on a road trip and edited with Imago. Lightroom and Photoshop are trademarks of Adobe, which is not connected to Imago.</footer>
+</div>
+<script src="main.js"></script>
+</body>
+</html>

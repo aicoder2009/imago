@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install Imago</title>
+<meta name="description" content="Imago is a photo editor for AI agents: part Lightroom, part Photoshop. It develops RAW files, retouches photos and builds layered images from the command line, on your own computer.">
+<link rel="icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Forum&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+<header class="bar"><a class="name" href="index.html">IMAGO</a><nav aria-label="Main"><a href="examples.html">Examples</a><a href="how.html">How it works</a><a href="tools.html">Tools</a></nav><a class="b" href="https://github.com/aicoder2009/imago">GitHub</a><a class="b f" href="install.html" aria-current="page">Install</a></header>
+<div class="wave" aria-hidden="true"></div>
+<main>
+<div class="head"><h1>Install <span lang="la">INCIPE</span></h1><p>One command installs the program and teaches your agent how to use it. It works with Claude Code, Codex, Cursor, Gemini CLI and other agents that read skills.</p></div>
+<ol class="steps">
+  <li><h2>Get uv</h2><p>Imago installs with <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>. Skip this if you already have it.</p></li>
+  <li><h2>Run this in a terminal</h2><div class="command"><pre tabindex="0"><code id="line">uv tool install git+https://github.com/aicoder2009/imago &amp;&amp; imago install-skill</code></pre><button id="copy" type="button">Copy</button></div></li>
+  <li><h2>Ask your agent</h2><p>Start a new session and say what you want, for example:</p><blockquote>Edit the RAW photos in ~/Pictures/Trip. Make the sky less washed out and keep it natural.</blockquote></li>
+</ol>
+<div class="sub"><h2><span lang="la">NOTANDA</span> Good to know</h2></div>
+<div class="facts">    <dl>
+      <dt>Runs on your computer</dt><dd>No API key for Imago, and it does not upload your photos. Your agent does open previews, so its own provider may see those.</dd>
+      <dt>Cameras</dt><dd>RAW files are read with LibRaw, which covers most cameras. Tested with Canon CR2, Nikon NEF and DNG.</dd>
+      <dt>Blur</dt><dd>Clearing an 18 megapixel photo takes about ten minutes on four cores. A long smear stays a smear.</dd>
+      <dt>Removing things</dt><dd>Works well on sky, ground, walls and foliage, and badly on faces and writing.</dd>
+      <dt>Macs with Intel processors</dt><dd>Clear, remove and subject selection do not run there. The rest does.</dd>
+    </dl>
+</div>
+<div class="scene" role="img" aria-label="A road curving toward snowy cliffs, with the Latin word VIA, road, standing behind them."><div><img src="img/road-edited.webp" loading="lazy" alt=""><b>VIA</b><img class="m" src="img/road-edited.webp" loading="lazy" alt=""></div></div>
+
+</main>
+<div class="wave" aria-hidden="true"></div>
+<footer>Photographed on a road trip and edited with Imago. Lightroom and Photoshop are trademarks of Adobe, which is not connected to Imago.</footer>
+</div>
+<script src="main.js"></script>
+</body>
+</html>

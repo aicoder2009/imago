@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Imago photo editor</title>
+<meta name="description" content="Imago is a photo editor for AI agents: part Lightroom, part Photoshop. It develops RAW files, retouches photos and builds layered images from the command line, on your own computer.">
+<link rel="icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Forum&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+<header class="bar"><a class="name" href="index.html">IMAGO</a><nav aria-label="Main"><a href="examples.html">Examples</a><a href="how.html">How it works</a><a href="tools.html">Tools</a></nav><a class="b" href="https://github.com/aicoder2009/imago">GitHub</a><a class="b f" href="install.html">Install</a></header>
+<div class="wave" aria-hidden="true"></div>
+<main>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="temp" color-interpolation-filters="sRGB"><feColorMatrix id="tm" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter></svg>
+<div class="head"><h1><span>Part Lightroom, part&nbsp;Photoshop,</span> <span>built for AI&nbsp;agents</span></h1><p>Your agent develops the RAW file, then builds in layers, all from the command line. Try it by hand below.</p></div>
+<div class="ed" role="group" aria-label="Try the editor">
+  <div class="tools">
+    <button type="button" id="t-word" title="Littera: change the word" aria-label="Change the word"><svg viewBox="0 0 24 24"><path d="M4 7V4h16v3M12 4v16M9 20h6"/></svg>Word</button>
+    <button type="button" id="t-paint" title="Pigmentum: change the word's color" aria-label="Change the word's color"><svg viewBox="0 0 24 24"><path d="M14 4l6 6-9 9H5v-6zM12 6l6 6M4 22h16"/></svg>Paint</button>
+    <button type="button" id="t-bw" aria-pressed="false" title="Sine colore: black and white" aria-label="Black and white"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 3.500v17a8.500 8.500 0 000-17z" fill="currentColor"/></svg>Gray</button>
+    <button type="button" id="t-raw" aria-pressed="false" title="Cruda: show only the RAW file" aria-label="Show only the RAW file"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM12 3v18M3 15l4-4 5 4"/></svg>RAW</button>
+    <button type="button" id="t-undo" title="Redde: undo everything" aria-label="Undo everything"><svg viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4 9h10a5.500 5.500 0 010 11H9"/></svg>Reset</button>
+  </div>
+  <div class="stage"><div class="cv" id="cv">
+    <div class="sky" id="sky"><img class="r" alt=""><img class="ed1" alt=""></div>
+    <div class="word" id="word">IMAGO</div>
+    <div class="fg" id="fg"><img class="r" alt=""><img class="ed1" alt=""></div>
+    <span class="tag" style="left:12px" id="tr">RAW</span><span class="tag" style="right:12px">Edited</span>
+    <div class="grip" id="grip" role="slider" tabindex="0" aria-label="Compare RAW and edited" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></div>
+  </div></div>
+  <div class="side">
+    <section id="dev"><h2 class="la">LVX<small>light, from Lightroom</small></h2><svg id="hist" viewBox="0 0 63 40" preserveAspectRatio="none" role="img" aria-label="Histogram of the photo"></svg></section>
+    <section class="lay"><h2 class="la">STRATA<small>layers, from Photoshop</small></h2><ul id="lay"></ul></section>
+  </div>
+  <div class="strip" id="strip"></div>
+</div>
+<p class="note">The edited photos were made from RAW files with Imago. The controls here are a small copy that runs in your browser. Drag the word, or the line between RAW and edited.</p>
+<section class="say"><h2>What your agent <br>types instead</h2><pre id="cmd"></pre></section>
+<section class="mash">
+  <div><h2>The Lightroom part</h2><p>Light, color, presets and lens fixes on RAW files, for one photo or a whole trip.</p></div>
+  <div class="def"><p class="la">imago</p><p>Latin for a picture or a likeness. Your agent works on the likeness and never changes the original.</p></div>
+  <div><h2>The Photoshop part</h2><p>Layers, masks, cutouts, text and object removal, saved as an image or a layered PSD.</p></div>
+</section>
+<div class="go"><a class="b f" href="install.html">Install Imago</a><a class="b" href="examples.html">See examples</a></div>
+</main>
+<div class="wave" aria-hidden="true"></div>
+<footer>Photographed on a road trip and edited with Imago. Lightroom and Photoshop are trademarks of Adobe, which is not connected to Imago.</footer>
+</div>
+<script src="editor.js"></script>
+</body>
+</html>
