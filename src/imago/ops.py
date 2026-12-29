@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image, ImageChops, ImageFilter, ImageOps
 from pydantic import Field, TypeAdapter, ValidationError, model_validator
 
-from . import develop, lens, lut, raw, select, upright, vision
+from . import develop, lens, lut, presets, raw, select, upright, vision
 from . import geometry as geo
 from . import model as m
 from .errors import ImagoError
@@ -705,6 +705,9 @@ class DevelopPhoto(m.Strict):
     kelvin: float | None = Field(None, ge=2000, le=15000, description="RAW only: set white balance; higher is warmer")
     neutral_point: m.Point | None = Field(None, description="canvas point that should be gray; sets white balance")
     reset: bool = Field(False, description="start again from the default settings")
+    preset: str | None = Field(
+        None, description="path of a Lightroom .xmp preset or sidecar; settings given here win over it"
+    )
 
     def run(self, ed: Editor) -> None:
         layer = _photo_layer(ed, self.layer)
@@ -715,11 +718,23 @@ class DevelopPhoto(m.Strict):
         if self.reset:
             current = develop.raw_defaults(content.raw.iso) if content.raw else m.Develop()
         changes = self.settings.model_dump(exclude_unset=True)
+        balance = None
+        if self.preset:
+            found = presets.load(ed.workspace.resolve(self.preset))
+            wanted = found["settings"]
+            if content.raw and content.raw.kelvin and found["kelvin"]:
+                balance = develop.kelvin_settings(content.raw.kelvin, found["kelvin"])
+            elif not content.raw:
+                wanted = wanted | found["offset"]
+            if "color_mix" in changes:
+                changes["color_mix"] = wanted.get("color_mix", {}) | changes["color_mix"]
+            changes = wanted | changes
+            if found["skipped"]:
+                ed.notes.append(f"the preset also uses what Imago lacks: {', '.join(found['skipped'])}")
         if "color_mix" in changes:
             changes["color_mix"] = current.model_dump()["color_mix"] | changes["color_mix"]
         if changes.get("lut"):
             changes["lut"] = ed.keep_lut(changes["lut"], current.lut)
-        balance = None
         if self.kelvin:
             if not (content.raw and content.raw.kelvin):
                 raise ImagoError("kelvin needs a RAW photo that records its light; use temperature or neutral_point")

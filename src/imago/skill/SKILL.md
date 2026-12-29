@@ -1,6 +1,6 @@
 ---
 name: imago
-description: Edit photos and images from the shell with the imago command. Develops camera RAW files (CR2, CR3, NEF, ARW, DNG and more), JPEG, PNG, WebP and TIFF as Lightroom does, applies LUTs, clears up blur, grain and haze, edits whole folders in one style, and composes layers, cutouts and text as Photoshop does. Use it whenever someone wants photos edited, fixed, color graded, cropped, sharpened, retouched, matched or exported, wants people or objects removed, wants the best shots picked, brackets or panoramas merged, or wants a poster, thumbnail, cutout or Photoshop file made from an image.
+description: Edit photos and images from the shell with the imago command. Develops camera RAW files (CR2, CR3, NEF, ARW, DNG and more), JPEG, HEIC, PNG, WebP and TIFF as Lightroom does, applies Lightroom presets and LUTs, opens layered PSD files, clears up blur, grain and haze, edits whole folders in one style, and composes layers, cutouts and text as Photoshop does. Use it whenever someone wants photos edited, fixed, color graded, cropped, sharpened, retouched, matched or exported, wants people or objects removed, wants the best shots picked, brackets or panoramas merged, or wants a poster, thumbnail, cutout or Photoshop file made from an image.
 ---
 
 # Imago
@@ -128,6 +128,11 @@ imago edit work/a.imago '[{"op": "remove"}, {"op": "deselect"}]'
 - `select_brush` paints over wires and other thin things. `select_subject` finds the main subject by itself.
 - `remove` makes up what was behind, on a new layer. It does well with sky, ground, water, walls and foliage, and badly with faces, writing and patterns that must line up. Zoom in afterwards. Say what you removed.
 - Do not remove or add things that change what a photo claims happened, such as people from a news or evidence photo.
+
+## Lightroom presets and Photoshop files
+
+- `{"op": "develop", "preset": "look.xmp"}` applies a Lightroom preset or sidecar. Settings you give in the same op win over it. Read the warnings: they name what the preset uses that Imago lacks.
+- `imago create work/a.imago --image design.psd` opens the layers, with their masks and blending. Adjustment layers and layer effects are left out and reported, so compare with `imago view` against the flat file before saying it matches.
 
 ## LUTs
 

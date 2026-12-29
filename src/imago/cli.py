@@ -34,7 +34,9 @@ def _parser() -> argparse.ArgumentParser:
     folder.add_argument("--offset", type=int, default=0)
     folder.add_argument("--limit", type=int, default=24)
 
-    new = sub.add_parser("create", help="start a project from a RAW, JPEG, PNG, WebP or TIFF file, or empty")
+    new = sub.add_parser(
+        "create", help="start a project from a RAW, JPEG, HEIC, PNG, WebP, TIFF or layered PSD file, or empty"
+    )
     new.add_argument("project", help="folder to create, such as sunset.imago")
     new.add_argument("--image", help="the photo to open; it is copied, never changed")
     new.add_argument("--width", type=int, help="canvas width when there is no image")

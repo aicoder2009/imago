@@ -13,6 +13,7 @@ dependencies = [
   "numpy>=2.0",
   "onnxruntime>=1.22,<2; sys_platform != 'darwin' or platform_machine == 'arm64'",
   "opencv-python-headless>=5.0,<6",
+  "pi-heif>=1.0",
   "pillow>=13.0,<14",
   "psd-tools>=1.20",
   "pydantic>=2.12,<3",
