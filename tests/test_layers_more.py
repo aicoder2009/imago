@@ -44,7 +44,14 @@ def test_psd_keeps_layers_and_looks_the_same(app, doc, tmp_path):
     saved = psd_tools.PSDImage.open(tmp_path / "out.psd")
     assert [x.name for x in saved] == ["photo", "box", "title"]
     assert saved[1].opacity in (127, 128) and saved[1].blend_mode.name == "MULTIPLY"
+    assert not any(x.has_mask() for x in saved) and len(Image.open(tmp_path / "out.psd").layers) == 3
     app.export("p.imago", "flat.png")
+    doc({"op": "select_shape", "x": 0, "y": 0, "width": 30, "height": 60}, {"op": "mask", "layer": "box"})
+    app.export("p.imago", "masked.psd")
+    masked = psd_tools.PSDImage.open(tmp_path / "masked.psd")
+    assert [x.has_mask() for x in masked] == [False, True, False]
+    app.export("p.imago", "flat.png")
+    saved = masked
     flat = np.asarray(Image.open(tmp_path / "flat.png").convert("RGB"), int)
     again = np.asarray(saved.composite().convert("RGB"), int)
     assert np.abs(flat - again).mean() < 1.5

@@ -48,7 +48,7 @@ def tilt(image: Image.Image) -> float:
         votes = (weight[None, :] * np.exp(-(((tries[:, None] - lean) / 0.6) ** 2))).sum(1)
         best = tries[votes.argmax()]
         agree = np.abs(lean - best) < 1
-        if agree.sum() >= 3 and weight[agree].sum() > 0.25 * weight.sum():
+        if agree.sum() >= 3 and weight[agree].sum() > 0.55 * weight.sum():
             return round(-float(np.average(lean[agree], weights=weight[agree])), 2)
     raise ImagoError("no clear level or plumb lines to go by; look at the horizon and give degrees")
 

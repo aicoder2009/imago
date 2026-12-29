@@ -31,7 +31,8 @@ def save(project, state: m.State, target: Path) -> dict:
     for i, (base, clipped) in enumerate(groups):
         if any(isinstance(x.content, m.AdjustmentContent) and x.visible for x in (base, *clipped)):
             merged_until = i + 1
-    document = PSDImage.new("RGB", (w, h))
+    # In an RGB document psd-tools turns each layer's transparency into a mask; with RGBA it stays transparency.
+    document = PSDImage.new("RGBA", (w, h))
     notes = []
 
     def add(image: Image.Image, name: str, layer: m.Layer | None = None, clipping: bool = False) -> None:

@@ -80,7 +80,7 @@ imago edit work/a.imago '[{"op": "lens"}, {"op": "straighten"}, {"op": "crop", "
 ```
 
 - `lens` straightens what the lens bent, using a measured profile of the camera and lens. Some profiles also lighten dark corners and remove colored edges; many kit lenses only have the bending. Without a profile it says so, and `distortion` bends by hand. JPEGs straight from a camera may already be corrected, so compare.
-- `straighten` without `degrees` levels by the lines in the photo. Slanted trees and hills can fool it, so check the horizon and undo if it is worse.
+- `straighten` without `degrees` levels by the lines in the photo. It refuses when the lines do not agree. It works well on buildings and flat horizons; slanted trees and hills can still fool it, so check and undo if it is worse.
 - `upright` makes leaning buildings stand straight. Use it on architecture, often at `amount` 70 to 90, not on landscapes.
 - `crop` with `aspect` takes the largest box of those proportions around the `focus` point or the selection. Keep the camera's proportions unless asked.
 
