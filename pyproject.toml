@@ -4,9 +4,11 @@ build-backend = "hatchling.build"
 
 [project]
 name = "imago-editor"
-version = "0.1.0"
+version = "0.1.1"
 description = "Lightroom and Photoshop for AI agents: RAW developing and layered image editing from the command line"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "src/imago/models/LICENSE-Real-ESRGAN"]
 requires-python = ">=3.12"
 dependencies = [
   "lensfunpy>=1.18",
@@ -22,6 +24,11 @@ dependencies = [
 
 [project.optional-dependencies]
 mcp = ["mcp>=2.4,<3"]
+
+[project.urls]
+Homepage = "https://useimago.vercel.app"
+Source = "https://github.com/aicoder2009/imago"
+Documentation = "https://github.com/aicoder2009/imago/wiki"
 
 [project.scripts]
 imago = "imago.cli:main"

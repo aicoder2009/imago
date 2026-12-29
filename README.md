@@ -22,7 +22,7 @@ The poster is one batch of ten edits: [examples/coffee-poster.json](examples/cof
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/). Then run:
 
 ```sh
-uv tool install https://useimago.vercel.app/imago_editor-0.1.0-py3-none-any.whl && imago install-skill
+uv tool install https://useimago.vercel.app/imago_editor-0.1.1-py3-none-any.whl && imago install-skill
 ```
 
 The first part installs the `imago` command. The second copies the skill to `~/.claude/skills` for Claude Code and to `~/.agents/skills`, which Codex, Cursor, Gemini CLI and others read. Use `imago install-skill --project` to install it for the current folder only.
@@ -97,19 +97,20 @@ imago export poster.imago poster.png
 
 ## Good to know
 
-- **Redaction:** a project folder keeps the original pixels, or the whole RAW file, under any blur or pixelation. Share the exported file, not the project.
+- **Redaction:** a project folder keeps the original pixels, or the whole RAW file, under any blur or pixelation. Share an exported PNG, JPEG or WebP, not the project and not a PSD, which keeps its layers.
 - **Selecting:** `select_subject` uses a neural network and handles hair and fur well. `select_object` takes a box and uses GrabCut, which does well on objects that stand out from their background.
 - **Removing:** `remove` makes up what was behind with a neural network. It does well on sky, ground, walls and foliage, and badly on faces and writing.
-- **Models:** `clear`, `remove` and `select_subject` run on your computer. Each downloads its model the first time: 92, 93 and 224 MB. They do not run on Macs with an Intel processor.
+- **Models:** `clear`, `remove` and `select_subject` run on your computer. Each downloads its model the first time: 92, 93 and 224 MB. Like `export --enhance`, they do not run on Macs with an Intel processor.
 - **Clear:** an 18 megapixel photo takes about ten minutes on four cores. It recovers moderate blur; a long smear stays a smear.
 - **RAW support:** Imago reads RAW files with [LibRaw](https://www.libraw.org/supported-cameras), which covers most cameras. It has been tested with Canon CR2, Nikon NEF and DNG files. Colors come close to the camera's JPEG but will not match Adobe's profiles. Lens profiles vary: many cover only bent lines, not dark corners or colored edges.
 - **Precision:** developing runs in floating point. Layers, masks and filters are composited at 8 bits per channel, and output is sRGB. JPEG and PNG files are read at 8 bits.
 - **Limits:** up to 65 megapixels. A PSD opens with its layers, masks and blending, but adjustment layers and layer effects are left out and reported. Lightroom `.xmp` presets apply with `{"op": "develop", "preset": "look.xmp"}`; grain, calibration and local masks are not supported. PSD export turns text and shapes into pixels. Exports keep the camera, date and exposure, and leave out the location.
-- **MCP:** for agents without a shell, install `"imago-editor[mcp] @ https://useimago.vercel.app/imago_editor-0.1.0-py3-none-any.whl"` and run `imago --root ~/Pictures serve`. It offers the same edits as tools and stays inside the `--root` folders. `serve --http` listens on this computer only and has no authentication.
+- **MCP:** for agents without a shell, install `"imago-editor[mcp] @ https://useimago.vercel.app/imago_editor-0.1.1-py3-none-any.whl"` and run `imago --root ~/Pictures serve`. It offers the same edits as tools and stays inside the `--root` folders. `serve --http` listens on this computer only and has no authentication.
 
 ## Development
 
 ```sh
+git clone https://github.com/aicoder2009/imago && cd imago
 uv sync
 uv run pytest
 uv run ruff check .
@@ -119,6 +120,12 @@ A project is a folder. `states/` holds one immutable JSON file per step, `assets
 
 The website is in `site/`. It is plain HTML, CSS and JavaScript with no build step: run `python3 -m http.server -d site` to see it, and serve that folder from any static host. Pushing to `main` deploys it to [useimago.vercel.app](https://useimago.vercel.app).
 
-The public install package is the wheel in `site/`. To release a change, raise the version in `pyproject.toml`, run `uv build --wheel -o dist`, replace the wheel in `site/`, and update its file name here and in `site/install.html`.
+The public install package is the wheel in `site/`. To release a change, raise the version in `pyproject.toml` and `src/imago/__init__.py`, run `uv build --wheel -o dist`, replace the wheel in `site/`, and update its file name here, in `docs/wiki/` and in `site/install.html`.
+
+The [wiki](https://github.com/aicoder2009/imago/wiki) has guides and the full reference. Its pages live in `docs/wiki/`, and a push to `main` copies them to the wiki, so edit them there.
+
+## License
+
+The code is released under the [MIT license](LICENSE). The landscape photos on the website, in `site/img/`, belong to their photographer and are not covered by it.
 
 The aurora was photographed from the International Space Station by NASA (ISS030-E-122639, public domain). The RAW file comes from the [rawpy](https://github.com/letmaik/rawpy) test suite. The coffee photo is from [scikit-image](https://github.com/scikit-image/scikit-image), by Rachel Michetti, released under CC0. The `clear` operation uses [NAFNet](https://github.com/megvii-research/NAFNet) in the ONNX version from [OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/deblurring_nafnet), under the MIT license. Enlarging uses realesr-general-x4v3 from [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN), under the BSD 3-Clause license. Removing uses [LaMa](https://github.com/advimman/lama) from OpenCV Zoo (Apache 2.0), and subject selection uses [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) from [rembg](https://github.com/danielgatis/rembg) (MIT). Lens profiles come from the [Lensfun](https://lensfun.github.io/) database (CC BY-SA 3.0).

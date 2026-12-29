@@ -44,7 +44,7 @@ JSON
 
 ## Hide something for good
 
-`add_filter` with pixelate or blur hides details in the export only. The project still holds the original pixels, so share the exported file and never the project folder. For real secrets, cover them with an opaque shape.
+`add_filter` with pixelate or blur hides details in the export only. The project still holds the original pixels, so share the exported file and never the project folder. For real secrets, cover them with an opaque shape and export a PNG, JPEG or WebP, since a PSD keeps the covered layer.
 
 ## Blending, looks and Photoshop files
 
