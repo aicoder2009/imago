@@ -14,8 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from .clear import _log
-from .errors import ImagoError
+from .nets import load, log
 
 MODEL = Path(__file__).parent / "models" / "realesr-general-x4v3.onnx"
 FACTOR = 4
@@ -26,14 +25,10 @@ STRENGTH = 0.7
 
 @cache
 def _network() -> Callable[[np.ndarray], np.ndarray]:
-    try:
-        import onnxruntime
-    except ImportError:
-        raise ImagoError("enlarging needs onnxruntime, which has no version for this computer") from None
-    session = onnxruntime.InferenceSession(str(MODEL), providers=["CPUExecutionProvider"])
+    network = load(MODEL)
 
     def run(tile: np.ndarray) -> np.ndarray:
-        out = session.run(None, {"x": tile.transpose(2, 0, 1)[None].astype(np.float32) / 255})[0][0]
+        out = network(tile.transpose(2, 0, 1)[None].astype(np.float32) / 255)[0]
         return np.rint(np.clip(out.transpose(1, 2, 0), 0, 1) * 255).astype(np.uint8)
 
     return run
@@ -60,5 +55,5 @@ def enlarge(image: Image.Image, size: tuple[int, int]) -> Image.Image:
         piece = piece.crop((x - x0, y - y0, min(size[0], x + TILE) - x0, min(size[1], y + TILE) - y0))
         plain = out.crop((x, y, x + piece.width, y + piece.height))
         out.paste(Image.blend(plain, piece, STRENGTH), (x, y))
-        _log(f"enlarging {i}/{len(spots)}")
+        log(f"enlarging {i}/{len(spots)}")
     return out

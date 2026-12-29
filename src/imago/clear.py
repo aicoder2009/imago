@@ -8,72 +8,26 @@ setting still works on the RAW data afterwards.
 
 from __future__ import annotations
 
-import hashlib
-import os
-import sys
-import urllib.request
 from collections.abc import Callable
 from functools import cache
-from pathlib import Path
 
 import cv2
 import numpy as np
 
-from . import shake
-from .errors import ImagoError
+from . import nets, shake
+from .nets import log
 from .pixels import to_linear, to_srgb
 
-MODEL_URL = (
-    "https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7"
-    "/models/deblurring_nafnet/deblurring_nafnet_2025may.onnx"
-)
-MODEL_SHA256 = "07263f416febecce10193dd648e950b22e397cf521eedab1a114ef77b2bc9587"
 TILE = 512  # The network needs more than 384.
 OVERLAP = 64
 
 
-def _log(line: str) -> None:
-    print(line, file=sys.stderr, flush=True)
-
-
-def _model_file() -> Path:
-    """The network's weights, downloaded once and checked."""
-    base = os.environ.get("IMAGO_CACHE") or os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-    file = Path(base) / "imago" / "nafnet-deblur.onnx"
-    if file.exists():
-        return file
-    _log("downloading the 92 MB model that clears photos; this happens once")
-    temp = file.with_name(f".{file.name}.{os.getpid()}.tmp")
-    digest = hashlib.sha256()
-    try:
-        file.parent.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(MODEL_URL, timeout=60) as source, temp.open("wb") as out:
-            while block := source.read(1 << 20):
-                digest.update(block)
-                out.write(block)
-        if digest.hexdigest() != MODEL_SHA256:
-            raise ImagoError("the downloaded model is damaged or not the expected file; try again")
-        os.replace(temp, file)
-    except OSError as e:
-        raise ImagoError(f"cannot download the model for clear ({e}). Save {MODEL_URL} as '{file}'") from None
-    finally:
-        temp.unlink(missing_ok=True)
-    return file
-
-
 @cache
 def _network() -> Callable[[np.ndarray], np.ndarray]:
-    try:
-        import onnxruntime
-    except ImportError:
-        raise ImagoError("clear needs onnxruntime, which has no version for this computer") from None
-    options = onnxruntime.SessionOptions()
-    options.log_severity_level = 3
-    session = onnxruntime.InferenceSession(str(_model_file()), options, providers=["CPUExecutionProvider"])
-    name = session.get_inputs()[0].name
+    network = nets.net("deblur")
 
     def run(tile: np.ndarray) -> np.ndarray:
-        return session.run(None, {name: tile.transpose(2, 0, 1)[None]})[0][0].transpose(1, 2, 0)
+        return network(tile.transpose(2, 0, 1)[None])[0].transpose(1, 2, 0)
 
     return run
 
@@ -99,7 +53,7 @@ def _restore(rgb: np.ndarray) -> np.ndarray:
         area = np.s_[y : y + TILE, x : x + TILE]
         total[area] += network(padded[area]) * weight
         share[area] += weight
-        _log(f"clearing {i}/{len(spots)}")
+        log(f"clearing {i}/{len(spots)}")
     return (total / share)[:h, :w]
 
 
@@ -114,7 +68,7 @@ def difference(linear: np.ndarray, gain: float, size: int) -> np.ndarray:
     better = _restore(seen)
     path = shake.find_path(seen, better)
     if path is not None:
-        _log("the camera shook the same way everywhere; reversing its path")
+        log("the camera shook the same way everywhere; reversing its path")
         better = shake.undo(seen, better, path)
     change = better - seen
     # Clearing moves detail around but has no business changing the color or brightness of whole areas.
