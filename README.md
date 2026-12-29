@@ -71,6 +71,7 @@ imago batch 'shoot/*.CR3' --look-from best.imago --output finished
 | `merge` | Make one picture from several: HDR, panorama or focus stack |
 | `batch` | Give many photos the same edits and export them |
 | `export` | Write PNG, JPEG, WebP, TIFF or a layered PSD, and 16-bit PNG or TIFF for a developed photo |
+| `review` | A page on your computer to approve edits or ask for a redo, beside the originals |
 | `ops` | List the edit operations, or explain the ones you name |
 
 ```sh

@@ -206,6 +206,15 @@ imago batch 'photos/*.CR2' --ops '[{"op": "develop", "auto": true, "settings": {
 
 Exports keep the date, camera and exposure facts, and leave out the location. There is no way to write edits back into a RAW file, and no need: the project keeps the RAW untouched next to its settings.
 
+## Let the person check the edits
+
+```sh
+imago review photos/Edited --originals photos          # run in the background, give them the address
+imago review photos/Edited --results                   # their verdicts and notes
+```
+
+The page shows each edit beside its original, matched by file name, with Approve and Redo buttons. Verdicts are saved in `imago-review.json` in the edited folder. Redo the ones listed under `redo` as their notes ask, export over them, and ask for another look.
+
 ## Layers, text and cutouts
 
 For posters, thumbnails, product cutouts, collages and anything with text, read [references/layers.md](references/layers.md).
