@@ -10,7 +10,7 @@ from .errors import ImagoError
 from .ops import OPS
 
 GROUPS = {
-    "Develop": ("develop", "clear", "develop_local", "remove_local"),
+    "Develop": ("develop", "clear", "lens", "develop_local", "remove_local"),
     "Select": (
         "select_object", "select_tones", "select_color", "select_gradient", "select_shape", "select_layer",
         "modify_selection", "deselect",

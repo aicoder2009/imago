@@ -164,6 +164,15 @@ def _number(value, kind=float):
         return None
 
 
+def kept_facts(exif: str | None) -> dict:
+    """The camera facts stored with a photo that is not a RAW file."""
+    if not exif:
+        return {}
+    kept = Image.Exif()
+    kept.load(base64.b64decode(exif))
+    return exif_facts(kept)
+
+
 def exif_to_keep(path: Path, shot: m.Shot | None) -> str | None:
     """When and with what a photo was taken, for its exports. Leaves out where: location is private."""
     kept = Image.Exif()

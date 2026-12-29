@@ -256,6 +256,18 @@ class Shot(Strict):
     color: float = Field(1, description="color strength that matches the camera's own JPEG")
 
 
+class LensFix(Strict):
+    """What the lens op corrects, before any develop setting."""
+
+    profile: bool = Field(True, description="use the measured profile of this camera and lens")
+    vignetting: bool = Field(True, description="with a profile, also lighten the corners, if it measured them")
+    distortion: float = Field(0, ge=-100, le=100, description="bend by hand; positive cures bulging lines")
+    camera: str = ""
+    lens: str = ""
+    focal_length: float = 0
+    aperture: float = 0
+
+
 class Clearing(Strict):
     """The stored result of the clear op."""
 
@@ -275,12 +287,19 @@ class Raster(Strict):
     raw: Shot | None = None
     exif: str | None = Field(None, description="camera facts that exports carry over, as base64")
     clear: Clearing | None = None
+    lens: LensFix | None = None
     develop: Develop = Develop()
     local: list[LocalAdjustment] = []
 
     @property
     def untouched(self) -> bool:
-        return self.raw is None and self.clear is None and not self.local and self.develop == Develop()
+        return (
+            self.raw is None
+            and self.clear is None
+            and self.lens is None
+            and not self.local
+            and self.develop == Develop()
+        )
 
 
 class TextFields(Strict):

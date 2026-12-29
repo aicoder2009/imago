@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image, ImageChops, ImageFilter, ImageOps
 from pydantic import Field, TypeAdapter, ValidationError, model_validator
 
-from . import develop, lut, select
+from . import develop, lens, lut, raw, select
 from . import geometry as geo
 from . import model as m
 from .errors import ImagoError
@@ -739,6 +739,40 @@ class Clear(m.Strict):
         content.clear = m.Clearing(change=change, size=size, amount=self.amount)
 
 
+class FixLens(m.Strict):
+    """Undo what the lens did: bent lines, and dark corners and colored edges where the lens database has
+    measured them. Finds the profile from the camera facts in the photo."""
+
+    op: Literal["lens"]
+    layer: LayerRef | None = Field(None, description="default: the bottom photo")
+    profile: bool = Field(True, description="use the measured profile of this camera and lens")
+    vignetting: bool = True
+    distortion: float = Field(0, ge=-100, le=100, description="bend by hand; positive cures bulging lines")
+    remove: bool = Field(False, description="take all lens corrections off again")
+
+    def run(self, ed: Editor) -> None:
+        content = _photo_layer(ed, self.layer).content
+        if self.remove:
+            content.lens = None
+            return
+        fix = m.LensFix(profile=self.profile, vignetting=self.vignetting, distortion=self.distortion)
+        if self.profile:
+            facts = content.raw.model_dump() if content.raw else raw.kept_facts(content.exif)
+            found = lens.find(facts.get("camera") or "", facts.get("lens") or "")
+            if found and facts.get("focal_length"):
+                fix.camera, fix.lens = facts["camera"], facts["lens"]
+                fix.focal_length, fix.aperture = facts["focal_length"], facts.get("aperture") or 8.0
+                ed.notes.append(f"lens profile: {found[0]}")
+            elif self.distortion:
+                fix.profile = False
+            else:
+                raise ImagoError(
+                    f"no lens profile for camera '{facts.get('camera') or 'unknown'}' and lens"
+                    f" '{facts.get('lens') or 'unknown'}'; give distortion to straighten lines by hand"
+                )
+        content.lens = fix
+
+
 class DevelopLocal(m.Strict):
     """Develop only the selected part of a photo, on top of its overall settings. Pass id to change the
     settings of an existing local adjustment instead. It stays attached to the photo when the photo moves."""
@@ -1081,7 +1115,7 @@ Op = Annotated[
     AddImage | AddText | AddShape | AddFill | AddAdjustment | Paint | Heal | Clone
     | SetLayer | UpdateContent | Transform | Reorder | Duplicate | Delete | Merge
     | SetEffects | AddFilter | RemoveFilter
-    | DevelopPhoto | Clear | DevelopLocal | RemoveLocal
+    | DevelopPhoto | Clear | FixLens | DevelopLocal | RemoveLocal
     | MaskFromSelection | MaskBrush | RemoveMask
     | SelectShape | SelectColor | SelectTones | SelectGradient | SelectObject | SelectLayer | ModifySelection | Deselect
     | Crop | ResizeCanvas | ResizeImage | RotateCanvas | Straighten,

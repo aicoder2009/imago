@@ -9,6 +9,7 @@ description = "Lightroom and Photoshop for AI agents: RAW developing and layered
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+  "lensfunpy>=1.18",
   "numpy>=2.0",
   "onnxruntime>=1.22,<2; sys_platform != 'darwin' or platform_machine == 'arm64'",
   "opencv-python-headless>=5.0,<6",

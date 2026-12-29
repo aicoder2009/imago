@@ -22,7 +22,7 @@ import numpy as np
 from PIL import Image, ImageCms, ImageOps
 from pydantic import ValidationError
 
-from . import clear, develop, lut, raw
+from . import clear, develop, lens, lut, raw
 from . import model as m
 from .errors import ImagoError
 from .render import Renderer
@@ -203,7 +203,17 @@ class Project:
         return self._linear[name]
 
     def light(self, content: m.Raster) -> np.ndarray:
-        """A photo as linear light, cleared up if someone asked for that."""
+        """A photo as linear light, with clearing and lens corrections if someone asked for those."""
+        if content.lens is None:
+            return self._cleared(content)
+        clearing = content.clear.model_dump_json() if content.clear else ""
+        key = f"{content.asset} {clearing} {content.lens.model_dump_json()}"
+        if key not in self._linear:
+            self._keep_linear(key, lens.correct(self._cleared(content), content.lens))
+        self._linear.move_to_end(key)
+        return self._linear[key]
+
+    def _cleared(self, content: m.Raster) -> np.ndarray:
         c = content.clear
         if c is None:
             return self.linear(content.asset)

@@ -174,6 +174,8 @@ def describe_layer(layer: m.Layer, asset) -> dict:
             content["raw"] = c.raw.model_dump(exclude_none=True, exclude={"baseline", "color"})
         if c.clear:
             content["clear"] = {"amount": c.clear.amount, "size": c.clear.size}
+        if c.lens:
+            content["lens"] = c.lens.model_dump(exclude_defaults=True) | {"profile": c.lens.profile}
         if changed := c.develop.model_dump(exclude_defaults=True):
             changed.get("lut", {}).pop("file", None)  # An internal name, which would only confuse.
             content["develop"] = changed
