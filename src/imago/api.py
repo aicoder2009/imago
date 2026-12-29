@@ -26,7 +26,7 @@ from .ops import Editor, explain, parse_ops, run_ops
 from .render import layer_bounds, lone_photo
 from .store import Project, Workspace, read_photo
 
-PICTURES = {".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".psd"} | raw.EXTENSIONS
+PICTURES = {".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".heic", ".heif", ".psd"} | raw.EXTENSIONS
 FORMATS = {".png": "PNG", ".jpg": "JPEG", ".jpeg": "JPEG", ".webp": "WEBP", ".tif": "TIFF", ".tiff": "TIFF"}
 
 
@@ -56,13 +56,20 @@ class Imago:
             raise ImagoError(f"'{project}' already exists; use it as it is, or pick another name")
         if bool(image) == bool(width and height):
             raise ImagoError("give either an image to open, or a width and height for an empty canvas")
+        layers, notes = None, []
         try:
             if image:
                 if background:
                     raise ImagoError("background is for empty canvases; use add_fill and reorder instead")
                 source = self.workspace.resolve(image)
-                photo = read_photo(source)
-                state = m.State(width=photo.width, height=photo.height)
+                if source.suffix.lower() == ".psd":
+                    size, layers, notes = psd.load(source)
+                    photo, state = None, m.State(width=size[0], height=size[1])
+                    if not layers:  # A flat file saved by another program.
+                        photo, layers = read_photo(source), None
+                else:
+                    photo = read_photo(source)
+                    state = m.State(width=photo.width, height=photo.height)
             else:
                 photo = None
                 state = m.State(width=width, height=height)
@@ -73,9 +80,12 @@ class Imago:
         except ValidationError as e:
             raise ImagoError(explain(e)) from None
         self._open.pop(path, None)
-        created = Project.create(path, state, f"open {source.name}" if image else f"new {width}x{height} canvas", photo)
+        created = Project.create(
+            path, state, f"open {source.name}" if image else f"new {width}x{height} canvas", photo, layers
+        )
         self._open[path] = created
-        return {"project": str(path), **view.describe(created)}
+        report = {"project": str(path), **view.describe(created)}
+        return report | ({"warnings": notes} if notes else {})
 
     def browse(self, folder: str = ".", offset: int = 0, limit: int = 24) -> tuple[dict, Image.Image | None]:
         """List the photos in a folder, with camera facts and thumbnails."""

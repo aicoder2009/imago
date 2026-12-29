@@ -35,7 +35,7 @@ To update later: `uv tool upgrade imago-editor && imago install-skill`.
 
 ## Developing photos
 
-The `develop` operation works like Lightroom's Develop panel, on RAW files and on JPEG, PNG, WebP and TIFF:
+The `develop` operation works like Lightroom's Develop panel, on RAW files and on JPEG, HEIC, PNG, WebP and TIFF:
 
 - **Light:** exposure, contrast, highlights, shadows, whites, blacks, tone curve, or `auto` for a starting point
 - **White balance:** temperature and tint, Kelvin for RAW files, or a point in the photo that should be gray
@@ -71,6 +71,7 @@ imago batch 'shoot/*.CR3' --look-from best.imago --output finished
 | `merge` | Make one picture from several: HDR, panorama or focus stack |
 | `batch` | Give many photos the same edits and export them |
 | `export` | Write PNG, JPEG, WebP, TIFF or a layered PSD, and 16-bit PNG or TIFF for a developed photo |
+| `review` | A page on your computer to approve edits or ask for a redo, beside the originals |
 | `ops` | List the edit operations, or explain the ones you name |
 
 ```sh
@@ -103,7 +104,7 @@ imago export poster.imago poster.png
 - **Clear:** an 18 megapixel photo takes about ten minutes on four cores. It recovers moderate blur; a long smear stays a smear.
 - **RAW support:** Imago reads RAW files with [LibRaw](https://www.libraw.org/supported-cameras), which covers most cameras. It has been tested with Canon CR2, Nikon NEF and DNG files. Colors come close to the camera's JPEG but will not match Adobe's profiles. Lens profiles vary: many cover only bent lines, not dark corners or colored edges.
 - **Precision:** developing runs in floating point. Layers, masks and filters are composited at 8 bits per channel, and output is sRGB. JPEG and PNG files are read at 8 bits.
-- **Limits:** up to 65 megapixels. A PSD opens as one flat picture, and HEIC files and Lightroom's XMP settings are not read. PSD export turns text and shapes into pixels. Exports keep the camera, date and exposure, and leave out the location.
+- **Limits:** up to 65 megapixels. A PSD opens with its layers, masks and blending, but adjustment layers and layer effects are left out and reported. Lightroom `.xmp` presets apply with `{"op": "develop", "preset": "look.xmp"}`; grain, calibration and local masks are not supported. PSD export turns text and shapes into pixels. Exports keep the camera, date and exposure, and leave out the location.
 - **MCP:** for agents without a shell, install `"imago-editor[mcp] @ git+https://github.com/aicoder2009/imago"` and run `imago --root ~/Pictures serve`. It offers the same edits as tools and stays inside the `--root` folders. `serve --http` listens on this computer only and has no authentication.
 
 ## Development

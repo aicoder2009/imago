@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import shutil
 import sys
+import webbrowser
 from pathlib import Path
 
 from PIL import Image
 
-from . import __version__, reference, view
+from . import __version__, reference, review, view
 from .api import Imago
 from .errors import ImagoError
 from .ops import OPS
@@ -34,7 +36,9 @@ def _parser() -> argparse.ArgumentParser:
     folder.add_argument("--offset", type=int, default=0)
     folder.add_argument("--limit", type=int, default=24)
 
-    new = sub.add_parser("create", help="start a project from a RAW, JPEG, PNG, WebP or TIFF file, or empty")
+    new = sub.add_parser(
+        "create", help="start a project from a RAW, JPEG, HEIC, PNG, WebP, TIFF or layered PSD file, or empty"
+    )
     new.add_argument("project", help="folder to create, such as sunset.imago")
     new.add_argument("--image", help="the photo to open; it is copied, never changed")
     new.add_argument("--width", type=int, help="canvas width when there is no image")
@@ -105,6 +109,13 @@ def _parser() -> argparse.ArgumentParser:
     join.add_argument("images", nargs="+", help="files or quoted patterns, in any order")
     join.add_argument("--output", required=True, help="such as merged.tif; open it with create to edit on")
     join.add_argument("--overwrite", action="store_true")
+
+    check = sub.add_parser("review", help="a page on this computer to approve or turn down edits")
+    check.add_argument("edited", help="folder of finished photos")
+    check.add_argument("--originals", help="folder of the photos they came from, to show before and after")
+    check.add_argument("--port", type=int, default=8790)
+    check.add_argument("--no-open", action="store_true", help="do not open a browser")
+    check.add_argument("--results", action="store_true", help="print the verdicts so far and stop")
 
     ref = sub.add_parser("ops", help="list the edit ops, or the parameters of the ones you name")
     ref.add_argument("names", nargs="*")
@@ -226,6 +237,19 @@ def _run(a: argparse.Namespace) -> object:
     match a.command:
         case "serve":
             return _serve(a)
+        case "review":
+            resolve = app.workspace.resolve
+            session = review.Review(resolve(a.edited), resolve(a.originals) if a.originals else None)
+            if a.results:
+                return session.summary()
+            with review.server(session, a.port) as page:
+                address = f"http://127.0.0.1:{page.server_port}/"
+                _progress(f"Review at {address} and press Ctrl+C when done")
+                if not a.no_open:
+                    webbrowser.open(address)
+                with contextlib.suppress(KeyboardInterrupt):
+                    page.serve_forever()
+            return session.summary()
         case "browse":
             info, sheet = app.browse(a.folder, a.offset, a.limit)
             if a.sheet and sheet:

@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+from pi_heif import register_heif_opener
 from PIL import Image, ImageCms, ImageOps
 from pydantic import ValidationError
 
@@ -29,6 +30,7 @@ from .render import Renderer
 
 FORMAT = 1
 Image.MAX_IMAGE_PIXELS = m.MAX_PIXELS
+register_heif_opener()  # iPhone photos
 
 
 class Workspace:
@@ -112,6 +114,24 @@ def store_photo(project: Path, photo: Photo) -> m.Raster:
     return m.Raster(asset=name, raw=photo.shot, develop=develop.raw_defaults(photo.shot.iso), **size)
 
 
+def add_layers(project: Path, state: m.State, layers: list[dict]) -> None:
+    """Turn the layers of a Photoshop file into layers of a state."""
+    for spec in layers:
+        image = spec["image"]
+        content = m.Raster(asset=write_asset(project, image), width=image.width, height=image.height)
+        state.layers.append(
+            m.Layer(
+                id=f"L{state.next_id}",
+                name=spec["name"] or f"layer {state.next_id}",
+                content=content,
+                matrix=[1.0, 0.0, spec["left"], 0.0, 1.0, spec["top"], 0.0, 0.0, 1.0],
+                mask=write_asset(project, spec["mask"]) if spec["mask"] else None,
+                **{k: spec[k] for k in ("opacity", "blend", "visible", "clip")},
+            )
+        )
+        state.next_id += 1
+
+
 def _write(path: Path, data: str) -> None:
     temp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     temp.write_text(data, encoding="utf-8")
@@ -141,13 +161,17 @@ class Project:
         self.reload()
 
     @classmethod
-    def create(cls, path: Path, state: m.State, label: str, photo: Photo | None = None) -> Project:
+    def create(
+        cls, path: Path, state: m.State, label: str, photo: Photo | None = None, layers: list[dict] | None = None
+    ) -> Project:
         """Start a project, optionally with a picture as its first layer."""
         for sub in ("states", "assets"):
             (path / sub).mkdir(parents=True, exist_ok=True)
         if photo:
             state.layers.append(m.Layer(id="L1", name="photo", content=store_photo(path, photo)))
             state.next_id = 2
+        if layers:
+            add_layers(path, state, layers)
         _write(path / "states/1.json", state.model_dump_json())
         index = {"format": FORMAT, "cursor": 0, "next_step": 2, "steps": [{"step": 1, "label": label}]}
         _write(path / "project.json", json.dumps(index, indent=1))

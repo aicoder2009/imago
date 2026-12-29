@@ -1,6 +1,6 @@
 ---
 name: imago
-description: Edit photos and images from the shell with the imago command. Develops camera RAW files (CR2, CR3, NEF, ARW, DNG and more), JPEG, PNG, WebP and TIFF as Lightroom does, applies LUTs, clears up blur, grain and haze, edits whole folders in one style, and composes layers, cutouts and text as Photoshop does. Use it whenever someone wants photos edited, fixed, color graded, cropped, sharpened, retouched, matched or exported, wants people or objects removed, wants the best shots picked, brackets or panoramas merged, or wants a poster, thumbnail, cutout or Photoshop file made from an image.
+description: Edit photos and images from the shell with the imago command. Develops camera RAW files (CR2, CR3, NEF, ARW, DNG and more), JPEG, HEIC, PNG, WebP and TIFF as Lightroom does, applies Lightroom presets and LUTs, opens layered PSD files, clears up blur, grain and haze, edits whole folders in one style, and composes layers, cutouts and text as Photoshop does. Use it whenever someone wants photos edited, fixed, color graded, cropped, sharpened, retouched, matched or exported, wants people or objects removed, wants the best shots picked, brackets or panoramas merged, or wants a poster, thumbnail, cutout or Photoshop file made from an image.
 ---
 
 # Imago
@@ -129,6 +129,11 @@ imago edit work/a.imago '[{"op": "remove"}, {"op": "deselect"}]'
 - `remove` makes up what was behind, on a new layer. It does well with sky, ground, water, walls and foliage, and badly with faces, writing and patterns that must line up. Zoom in afterwards. Say what you removed.
 - Do not remove or add things that change what a photo claims happened, such as people from a news or evidence photo.
 
+## Lightroom presets and Photoshop files
+
+- `{"op": "develop", "preset": "look.xmp"}` applies a Lightroom preset or sidecar. Settings you give in the same op win over it. Read the warnings: they name what the preset uses that Imago lacks.
+- `imago create work/a.imago --image design.psd` opens the layers, with their masks and blending. Adjustment layers and layer effects are left out and reported, so compare with `imago view` against the flat file before saying it matches.
+
 ## LUTs
 
 A LUT is a finished color look in a file: `.cube`, or a Hald PNG. Correct the photo first, then apply the look. A LUT on a photo with the wrong exposure or white balance only makes that worse.
@@ -176,6 +181,8 @@ imago merge focus 'photos/IMG_30*.CR2' --output work/stack.tif      # focus move
 
 Then open the result with `create` and edit it. The merge starts from each RAW file's default rendering.
 
+HDR and panoramas are trimmed to clean edges. Where something moved between HDR frames, it comes from the frame of middle exposure alone, so check that spot.
+
 ## A whole folder
 
 1. Look at the contact sheet and group photos that share the same light.
@@ -200,6 +207,15 @@ imago batch 'photos/*.CR2' --ops '[{"op": "develop", "auto": true, "settings": {
 4. Say what you changed and why in a sentence or two, and where the files are.
 
 Exports keep the date, camera and exposure facts, and leave out the location. There is no way to write edits back into a RAW file, and no need: the project keeps the RAW untouched next to its settings.
+
+## Let the person check the edits
+
+```sh
+imago review photos/Edited --originals photos          # run in the background, give them the address
+imago review photos/Edited --results                   # their verdicts and notes
+```
+
+The page shows each edit beside its original, matched by file name, with Approve and Redo buttons. Verdicts are saved in `imago-review.json` in the edited folder. Redo the ones listed under `redo` as their notes ask, export over them, and ask for another look.
 
 ## Layers, text and cutouts
 
