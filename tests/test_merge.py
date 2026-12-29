@@ -38,3 +38,22 @@ def test_hdr_keeps_both_ends(app, tmp_path):
     assert info["size"] == [600, 200] and out[:, 590].mean() < 253 and out[:, 60].mean() > 15
     with pytest.raises(ImagoError):
         app.merge("hdr", ["dark.png", "light.png"], "out.tif")
+
+
+def test_hdr_drops_what_moved_and_cuts_the_edges():
+    base = rgb(cv2.resize(scene(5), (900, 600)))
+    moved = np.clip(base * 1.5, 0, 255).astype(np.uint8)
+    cv2.rectangle(moved, (300, 250), (420, 350), (150, 20, 20), -1)  # there in one frame only
+    moved = np.roll(moved, 12, axis=1)  # and the hand slipped
+    out = merge.merge("hdr", [base, moved])
+    assert out.shape[1] < 900 and out.shape[0] >= 590
+    patch = out[270:330, 330:390].astype(float)
+    assert patch[..., 0].mean() - patch[..., 1].mean() < 15  # no red ghost
+
+
+def test_cut_finds_the_largest_clean_rectangle():
+    picture = np.zeros((100, 200, 3), np.uint8)
+    valid = np.ones((100, 200), np.uint8)
+    valid[:10] = 0
+    valid[:, :30] = 0
+    assert merge._cut(picture, valid).shape == (90, 170, 3)

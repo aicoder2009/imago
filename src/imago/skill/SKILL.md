@@ -181,6 +181,8 @@ imago merge focus 'photos/IMG_30*.CR2' --output work/stack.tif      # focus move
 
 Then open the result with `create` and edit it. The merge starts from each RAW file's default rendering.
 
+HDR and panoramas are trimmed to clean edges. Where something moved between HDR frames, it comes from the frame of middle exposure alone, so check that spot.
+
 ## A whole folder
 
 1. Look at the contact sheet and group photos that share the same light.
