@@ -43,6 +43,8 @@ Source = Annotated[str, Field(pattern=r"^[0-9a-f]{64}\.(png|raw)$")]
 Blend = Literal[
     "normal", "multiply", "screen", "overlay", "soft_light", "hard_light", "darken", "lighten",
     "color_dodge", "color_burn", "difference", "add", "color", "luminosity",
+    "linear_burn", "linear_light", "vivid_light", "pin_light", "hard_mix", "exclusion", "subtract", "divide",
+    "hue", "saturation",
 ]  # fmt: skip
 Anchor = Literal[
     "top_left", "top", "top_right", "left", "center", "right", "bottom_left", "bottom", "bottom_right"
@@ -131,9 +133,52 @@ class Posterize(Strict):
     levels: int = Field(4, ge=2, le=64)
 
 
+Triple = Annotated[list[float], Field(min_length=3, max_length=3)]
+
+
+class ColorBalance(Strict):
+    """Push shadows, midtones and highlights between cyan and red, magenta and green, yellow and blue."""
+
+    type: Literal["color_balance"]
+    shadows: Triple = Field([0, 0, 0], description="[cyan-red, magenta-green, yellow-blue], -100..100")
+    midtones: Triple = Field([0, 0, 0], description="the same")
+    highlights: Triple = Field([0, 0, 0], description="the same")
+
+    @model_validator(mode="after")
+    def _bounded(self):
+        if any(abs(v) > 100 for row in (self.shadows, self.midtones, self.highlights) for v in row):
+            raise ValueError("color_balance: values are -100..100")
+        return self
+
+
+class ChannelMixer(Strict):
+    """Make each output color from a mix of the input colors, in percent."""
+
+    type: Literal["channel_mixer"]
+    red: Triple = Field([100, 0, 0], description="percent of input [red, green, blue]")
+    green: Triple = [0, 100, 0]
+    blue: Triple = [0, 0, 100]
+    monochrome: bool = Field(False, description="use the red row for all three: black and white with chosen weights")
+
+
+class GradientMap(Strict):
+    """Replace each brightness with a color, for duotones."""
+
+    type: Literal["gradient_map"]
+    colors: list[Color] = Field(min_length=2, description="from darkest to lightest")
+
+
+class PhotoFilter(Strict):
+    """A tinted piece of glass in front of the lens."""
+
+    type: Literal["photo_filter"]
+    color: Color = "#ec8a00"
+    density: float = Field(25, ge=0, le=100)
+
+
 Adjustment = Annotated[
     BrightnessContrast | Levels | Curves | Exposure | HueSaturation | Vibrance | WhiteBalance
-    | BlackWhite | Invert | Threshold | Posterize,
+    | BlackWhite | Invert | Threshold | Posterize | ColorBalance | ChannelMixer | GradientMap | PhotoFilter,
     Field(discriminator="type"),
 ]  # fmt: skip
 
@@ -164,7 +209,29 @@ class Noise(Strict):
     seed: int = Field(0, ge=0)
 
 
-Filter = Annotated[GaussianBlur | Sharpen | Pixelate | Noise, Field(discriminator="type")]
+class MotionBlur(Strict):
+    type: Literal["motion_blur"]
+    length: float = Field(gt=1, le=1000, description="px")
+    angle: float = Field(0, description="degrees clockwise from level")
+
+
+class Median(Strict):
+    """Removes specks and smooths, keeping edges."""
+
+    type: Literal["median"]
+    radius: int = Field(2, ge=1, le=25)
+
+
+class HighPass(Strict):
+    """Keeps only fine detail, on gray. On a copy with blend overlay it sharpens."""
+
+    type: Literal["high_pass"]
+    radius: float = Field(3, gt=0, le=250)
+
+
+Filter = Annotated[
+    GaussianBlur | Sharpen | Pixelate | Noise | MotionBlur | Median | HighPass, Field(discriminator="type")
+]
 
 
 # --- Developing: what Lightroom does to a photo ------------------------------------------------

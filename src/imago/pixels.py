@@ -64,6 +64,28 @@ def blend(mode: str, b: np.ndarray, s: np.ndarray) -> np.ndarray:
             return np.abs(b - s)
         case "add":
             return np.minimum(1, b + s)
+        case "linear_burn":
+            return np.clip(b + s - 1, 0, 1)
+        case "linear_light":
+            return np.clip(b + 2 * s - 1, 0, 1)
+        case "vivid_light":
+            return np.where(s <= 0.5, blend("color_burn", b, 2 * s), blend("color_dodge", b, 2 * s - 1))
+        case "pin_light":
+            return np.where(s <= 0.5, np.minimum(b, 2 * s), np.maximum(b, 2 * s - 1))
+        case "hard_mix":
+            return (b + s >= 1).astype(np.float32)
+        case "exclusion":
+            return b + s - 2 * b * s
+        case "subtract":
+            return np.maximum(b - s, 0)
+        case "divide":
+            return np.clip(b / np.maximum(s, 1e-6), 0, 1)
+        case "hue" | "saturation":
+            below, above = (cv2.cvtColor(v.astype(np.float32), cv2.COLOR_RGB2HSV) for v in (b, s))
+            mixed = below.copy()
+            channel = 0 if mode == "hue" else 1
+            mixed[..., channel] = above[..., channel]
+            return _set_luma(cv2.cvtColor(mixed, cv2.COLOR_HSV2RGB), luma(b))
         case "color":
             return _set_luma(s, luma(b))
         case "luminosity":
@@ -140,6 +162,26 @@ def adjust(rgb: np.ndarray, a: m.Adjustment) -> np.ndarray:
             out = np.repeat((luma(rgb) * 255 >= a.level - 0.01).astype(np.float32), 3, -1)
         case m.Posterize():
             out = np.minimum(np.floor(rgb * a.levels), a.levels - 1) / (a.levels - 1)
+        case m.ColorBalance():
+            y = luma(rgb)
+            weights = (np.clip(1 - 2 * y, 0, 1), 1 - np.abs(2 * y - 1), np.clip(2 * y - 1, 0, 1))
+            out = rgb.copy()
+            for weight, shift in zip(weights, (a.shadows, a.midtones, a.highlights), strict=True):
+                out = out + weight * (np.array(shift, np.float32) / 100 * 0.3)
+            out = _set_luma(out, y)
+        case m.ChannelMixer():
+            rows = np.array([a.red, a.green, a.blue], np.float32) / 100
+            if a.monochrome:
+                rows = np.repeat(rows[:1], 3, 0)
+            out = rgb @ rows.T
+        case m.GradientMap():
+            stops = np.array([m.rgba(c)[:3] for c in a.colors], np.float32) / 255
+            at = np.linspace(0, 1, len(stops))
+            y = luma(rgb)[..., 0]
+            out = np.stack([np.interp(y, at, stops[:, c]) for c in range(3)], -1)
+        case m.PhotoFilter():
+            tone = np.array(m.rgba(a.color)[:3], np.float32) / 255
+            out = _set_luma(rgb * (1 - a.density / 100 * (1 - tone)), luma(rgb))
         case _:
             raise ValueError(a)
     return np.clip(out, 0, 1).astype(np.float32)
@@ -174,5 +216,26 @@ def apply_filter(img: Image.Image, f: m.Filter) -> Image.Image:
             grain = rng.normal(0, f.amount * 1.28, (h, w, 1 if f.monochrome else 3)).astype(np.float32)
             arr = np.array(img)
             arr[..., :3] = np.clip(arr[..., :3] + grain, 0, 255).astype(np.uint8)
+            return Image.fromarray(arr)
+        case m.MotionBlur():
+            n = round(f.length) | 1
+            kernel = np.zeros((n, n), np.float32)
+            angle = np.radians(f.angle)
+            dx, dy = np.cos(angle) * (n // 2), np.sin(angle) * (n // 2)
+            c = n // 2
+            cv2.line(kernel, (round(c - dx), round(c - dy)), (round(c + dx), round(c + dy)), 1.0)
+            smeared = cv2.filter2D(np.asarray(img.convert("RGBa")), -1, kernel / kernel.sum())
+            return Image.frombytes("RGBa", img.size, smeared.tobytes()).convert("RGBA")
+        case m.Median():
+            # OpenCV takes windows over 5 px only one 8-bit channel at a time.
+            arr = np.array(img)
+            for c in range(3):
+                arr[..., c] = cv2.medianBlur(np.ascontiguousarray(arr[..., c]), 2 * f.radius + 1)
+            return Image.fromarray(arr)
+        case m.HighPass():
+            arr = np.array(img)
+            color = arr[..., :3].astype(np.float32)
+            detail = color - cv2.GaussianBlur(color, (0, 0), f.radius) + 128
+            arr[..., :3] = np.clip(np.rint(detail), 0, 255).astype(np.uint8)
             return Image.fromarray(arr)
     raise ValueError(f)

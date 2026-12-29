@@ -294,6 +294,7 @@ dependencies = [
     { name = "onnxruntime", marker = "platform_machine == 'arm64' or sys_platform != 'darwin'" },
     { name = "opencv-python-headless" },
     { name = "pillow" },
+    { name = "psd-tools" },
     { name = "pydantic" },
     { name = "rawpy" },
 ]
@@ -318,6 +319,7 @@ requires-dist = [
     { name = "onnxruntime", marker = "platform_machine == 'arm64' or sys_platform != 'darwin'", specifier = ">=1.22,<2" },
     { name = "opencv-python-headless", specifier = ">=5.0,<6" },
     { name = "pillow", specifier = ">=13.0,<14" },
+    { name = "psd-tools", specifier = ">=1.20" },
     { name = "pydantic", specifier = ">=2.12,<3" },
     { name = "rawpy", specifier = ">=0.25" },
 ]
@@ -673,6 +675,54 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/0c/04/6cc16162d2d5eb6ad480bb94d41056db3aae16f89929ae846e05c4f6f536/protobuf-7.37.1-cp310-abi3-win32.whl", hash = "sha256:f2451de396a6af66a83f30ee5fdbbe45bd3d1e85f5c3b56b30715140560e5a5e", size = 459864, upload-time = "2026-12-18T21:01:31.807Z" },
     { url = "https://files.pythonhosted.org/packages/42/58/ad17a11e101083565f338e9d21aa31bff4a10a81cbfec25f3dc6153bee11/protobuf-7.37.1-cp310-abi3-win_amd64.whl", hash = "sha256:95e9203bdda228df098d4edee78602d00d31939189cddebd488e2c3990834cc8", size = 473735, upload-time = "2026-12-18T21:01:33.124Z" },
     { url = "https://files.pythonhosted.org/packages/f3/bc/b6e53029e29a62f5c1d0390027f4e05232454fa94a4dc888e99aaa7d78ae/protobuf-7.37.1-py3-none-any.whl", hash = "sha256:4bd055200f6efc2ce1a7bdfc73c9849092b2c12b3a3f6be4d39cc1d1c4a7331d", size = 181457, upload-time = "2026-12-18T21:01:34.288Z" },
+]
+
+[[package]]
+name = "psd-tools"
+version = "1.29.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "attrs" },
+    { name = "numpy" },
+    { name = "pillow" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f5/ee/36b9afb63c56d2a93f1c7d009f36513ffa920e6b13920e1b4c628d2c1f7a/psd_tools-1.29.0-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:00bbcce085ce36e096e22c884d4e30e1b72c333d0bb97c5434f5e63364ae570b", size = 587610, upload-time = "2026-12-25T08:01:44.583Z" },
+    { url = "https://files.pythonhosted.org/packages/d9/51/2c0ae61cbaf862c5fb8e5fb168dfc7695272b36986adcf2f095351e05443/psd_tools-1.29.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:d6cbd1867a003f8e13e8945e6940bc6480326892c23a54512654943c51e97299", size = 586609, upload-time = "2026-12-25T08:01:45.691Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/5c/a8543b255aaa991fa6a36c51e94653d5e6ce577a05fbc65530f8caefe205/psd_tools-1.29.0-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:33bb2a58773b7bb62de258fd4bb71bd07f2537cb54af8b048ceaea592ad3ef5a", size = 996547, upload-time = "2026-12-25T08:01:46.892Z" },
+    { url = "https://files.pythonhosted.org/packages/97/cb/234fa7ece2368a6fe8724558ff66d03caa8f18d172a390c2da088a537518/psd_tools-1.29.0-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:504f9e2d52dc259317cbaf2d01c930ab30b0ebd8a894372af9012b20bc8bdb1d", size = 998316, upload-time = "2026-12-25T08:01:48.142Z" },
+    { url = "https://files.pythonhosted.org/packages/16/6b/4d2330f4d76096dd5989d46afc977d5cd392f731c0a4560f77a80ba19c80/psd_tools-1.29.0-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:13c79a0fea65474d9cec94bd72610289d8b04a3f23ae6cc8af57164f08fb0338", size = 1968940, upload-time = "2026-12-25T08:01:49.524Z" },
+    { url = "https://files.pythonhosted.org/packages/b4/b4/59e2b7eba69e5e482b89f9a58ccac50969d3dfecc9f769b12091305247b9/psd_tools-1.29.0-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:0a6ca5db1943674e864609deaac91ca6d851c9ba821ba23e9a9577ff391faa09", size = 2027309, upload-time = "2026-12-25T08:01:50.999Z" },
+    { url = "https://files.pythonhosted.org/packages/3e/37/632e2b7353e522d4a90f2e229b2d652e2216f5f3b0c786bdba77a622424c/psd_tools-1.29.0-cp312-cp312-win_amd64.whl", hash = "sha256:62aabc813024c092e1328b797102231da9cc8195c0b8bfe5812e16f4ad02ecd7", size = 770475, upload-time = "2026-12-25T08:01:52.194Z" },
+    { url = "https://files.pythonhosted.org/packages/ce/80/df3c12699078f3b9f4334067d9eddc1ebd31c2fb63d518d531715fa47c8f/psd_tools-1.29.0-cp312-cp312-win_arm64.whl", hash = "sha256:0428208fbf3fd401852458cd7e0d84d91ca939be6fbb489a2da6daecd1d4d27d", size = 934189, upload-time = "2026-12-25T08:01:53.336Z" },
+    { url = "https://files.pythonhosted.org/packages/2a/c8/fddf2349dd1f7e01edbacb81420e977454acaed6bcdd1c40d165386baba9/psd_tools-1.29.0-cp313-abi3-macosx_10_13_x86_64.whl", hash = "sha256:b0d84facbb92017effb08fe06f350bb2525fe50339eb3019023de597e1a522e1", size = 578081, upload-time = "2026-12-25T08:01:54.654Z" },
+    { url = "https://files.pythonhosted.org/packages/6c/3b/d4dad68d0fee2ede559f0a538260b56f0b6156644a8961240e86f2b92f8d/psd_tools-1.29.0-cp313-abi3-macosx_11_0_arm64.whl", hash = "sha256:8fd5bff3611e6090d1bae57d83762ffab157fa716c4d7639d12f65f7d093f90e", size = 577064, upload-time = "2026-12-25T08:01:55.723Z" },
+    { url = "https://files.pythonhosted.org/packages/64/f6/a7336034ebada710ccabfb6e873cd8ed1670cef51a0703a348b0c46e9daa/psd_tools-1.29.0-cp313-abi3-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:898b4521a19d71e6d4eeadfc72168858b98be698c3c9677244343b6cf6db7799", size = 912918, upload-time = "2026-12-25T08:01:57.097Z" },
+    { url = "https://files.pythonhosted.org/packages/6d/ff/b2a41b7f48cd4b0cae9c70782934b6a916c24b0f8a73d08ec6070d17fd9d/psd_tools-1.29.0-cp313-abi3-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:5618825699e0db283a8e04c33f2a56d62ff7274a8620e8dac6ac6954df008789", size = 916767, upload-time = "2026-12-25T08:01:58.74Z" },
+    { url = "https://files.pythonhosted.org/packages/3f/9c/bc4ee6be9f4a16079d3ff2237b665c63fd58078c6d7a432072c0e821e889/psd_tools-1.29.0-cp313-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:14f0437a198f895774c76c82ac711f761ef15669a49550f885b86ab59aede23b", size = 1889052, upload-time = "2026-12-25T08:02:00.324Z" },
+    { url = "https://files.pythonhosted.org/packages/60/14/1481548dc48b5680c5473504f24104aa9ccc0a71b6505a555200fc1239a9/psd_tools-1.29.0-cp313-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:5f2b0886e39cde6f80610c59139cb7ddbef8e991dc595fe492495c21a889a545", size = 1947561, upload-time = "2026-12-25T08:02:01.854Z" },
+    { url = "https://files.pythonhosted.org/packages/f3/ad/ae177af536ad6be9555737727618cf58f2c58c4c5b015c885866a9841faf/psd_tools-1.29.0-cp313-cp313-win_amd64.whl", hash = "sha256:ccbcb1a3c0fbb1e4a44c215120fc9654f09c33eb0f85186b945ada922b2e5d25", size = 770161, upload-time = "2026-12-25T08:02:02.948Z" },
+    { url = "https://files.pythonhosted.org/packages/dd/42/1ed79fc8dd91956ba116ea7b5acdbdfb4dfaca7cd2409b204e0e52c33a3c/psd_tools-1.29.0-cp313-cp313-win_arm64.whl", hash = "sha256:ec414ed911febe9dbb2da49847e3909b4fafb26d0e7c4a5ed37f2c2720571849", size = 934133, upload-time = "2026-12-25T08:02:04.076Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/1b/5df6280bcb5aa2c51e544dd371d49dea237d6a285ea5b7fa8911b6a0936f/psd_tools-1.29.0-cp314-cp314-win_amd64.whl", hash = "sha256:019fdc8b2eb7ba2c03121c4fec43969744f6e0b5301fdae8d219cbca9d7ff90d", size = 770630, upload-time = "2026-12-25T08:02:05.554Z" },
+    { url = "https://files.pythonhosted.org/packages/26/13/302e97776c1bc0514bbcadd4223090c1429bb91940308298267aaadb76f8/psd_tools-1.29.0-cp314-cp314-win_arm64.whl", hash = "sha256:775439081ccde4d9fa1e9856838fe4284c77a6abf79884f01ce399e68bfc5c15", size = 934692, upload-time = "2026-12-25T08:02:06.869Z" },
+    { url = "https://files.pythonhosted.org/packages/42/79/92a1c22a2e26287911bb54e1589055309224484b69d3c495a7b3438ffd86/psd_tools-1.29.0-cp314-cp314t-macosx_10_15_x86_64.whl", hash = "sha256:fac3437006fb757e55b307c09b5667bd981f40c9140c0fd12465bd607ccb5885", size = 590794, upload-time = "2026-12-25T08:02:08.015Z" },
+    { url = "https://files.pythonhosted.org/packages/be/cf/99794f9a2a42a033b2c7443f475ea7739b7c07cdc53e3a10c074a29ed632/psd_tools-1.29.0-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:da4599891616301bbee66dc4f0f69dfc7474527fe6d3af63c548e0b1804246a2", size = 591143, upload-time = "2026-12-25T08:02:09.052Z" },
+    { url = "https://files.pythonhosted.org/packages/21/54/7bbde70af3418caa6473a3596cdf9f5f2ff77c8cff7649bcd5ada6dce90d/psd_tools-1.29.0-cp314-cp314t-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:34cd33f8efb85a35ea8b13291c93eb027b05dd27449bf11c165b548a97c7606a", size = 1006859, upload-time = "2026-12-25T08:02:10.168Z" },
+    { url = "https://files.pythonhosted.org/packages/7f/90/530d4b1100c45b2262b375ed0ad68dd6196e02b0fed5217703d660b63bc5/psd_tools-1.29.0-cp314-cp314t-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:4d22910cb3bde2088b3e473f167e29936af6e5973c6354e0cca93a50878c00a8", size = 1004172, upload-time = "2026-12-25T08:02:11.251Z" },
+    { url = "https://files.pythonhosted.org/packages/bc/52/1ef294da6409c5b74b8f5f5f7a4e018e1d75e9f5d71988cca7c732e8cbb9/psd_tools-1.29.0-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:355d68ca44f1b4b3bc8608eb664ef55ec596f44059fd0b86f384436a4df68c7f", size = 1976625, upload-time = "2026-12-25T08:02:12.366Z" },
+    { url = "https://files.pythonhosted.org/packages/b8/a5/cb06c4e8010ccf8a1deb1fdb81d9d3579b2ac92f43d9ecac4b8fe939671b/psd_tools-1.29.0-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:d502d090f94cac70e9eb4e44b13aaac71e711d85b9a3199cb37685d3529cded0", size = 2030865, upload-time = "2026-12-25T08:02:13.821Z" },
+    { url = "https://files.pythonhosted.org/packages/54/1d/b2917ac3feca8f2406b0a69aece7776f5cd350b85f5d43cfebf80131bf30/psd_tools-1.29.0-cp314-cp314t-win_amd64.whl", hash = "sha256:e192a4ced6cc079ce954807079dc90a1df0e9b6676559070e48506e946cdfae8", size = 779255, upload-time = "2026-12-25T08:02:15.134Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/31/68702035050f1072f7f13c33969ff9338028b01d29601f6f2835040d38cb/psd_tools-1.29.0-cp314-cp314t-win_arm64.whl", hash = "sha256:400128fdb9e1ae0db8dee36aa2f7370deb58483a0c40c3276b1da8c62011140d", size = 937643, upload-time = "2026-12-25T08:02:16.27Z" },
+    { url = "https://files.pythonhosted.org/packages/f2/07/b6460373ca235f82da45c421dd6abdebf919aba3be35f0133d475d53a6a6/psd_tools-1.29.0-cp315-cp315-win_amd64.whl", hash = "sha256:4cca640af94cd4273b7710424299ed75c2b8e105554d01e1f18b0cd59b884951", size = 770796, upload-time = "2026-12-25T08:02:17.818Z" },
+    { url = "https://files.pythonhosted.org/packages/4a/fb/4dd442d8538d0d350d6b34f6714f9a905f83d74f8cd7b230518e0c8b1de1/psd_tools-1.29.0-cp315-cp315-win_arm64.whl", hash = "sha256:f750cfd4e8d975bcc2854af3e978f8df9b54d623e491f03eaf5e1d0d75fcf129", size = 934692, upload-time = "2026-12-25T08:02:18.956Z" },
+    { url = "https://files.pythonhosted.org/packages/12/68/eadb46b968523b081b1c1ea7ef90aece7df23242f316045044c7f01f3803/psd_tools-1.29.0-cp315-cp315t-macosx_10_15_x86_64.whl", hash = "sha256:1f5c12ad39ca38eebf773e735e41430ea2313aa172fc816caf64eefbce31ea1a", size = 590226, upload-time = "2026-12-25T08:02:20.325Z" },
+    { url = "https://files.pythonhosted.org/packages/3a/27/33d09fbd60fd1596dee5ffadfd351ede1e472e982771829bd70e81f4aaab/psd_tools-1.29.0-cp315-cp315t-macosx_11_0_arm64.whl", hash = "sha256:b4731fd3f973328c619d24375a9a88460c7d9db773f7e1feb04ff3dc764a5942", size = 590595, upload-time = "2026-12-25T08:02:21.403Z" },
+    { url = "https://files.pythonhosted.org/packages/5a/af/7b137e073ca87d54e77cfc0430afc7d9f2176010c49adb112c42993d0a48/psd_tools-1.29.0-cp315-cp315t-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:dfd47734ea9074cc723a057bc5d0ae5b8cb91b49d27151646b11eb5549788514", size = 1003560, upload-time = "2026-12-25T08:02:22.477Z" },
+    { url = "https://files.pythonhosted.org/packages/ae/1f/e35f4c2ddde460ce491df34998587546aec974807923764bdbe04964c076/psd_tools-1.29.0-cp315-cp315t-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:9c418e6bcfa61859182de1e8c216ffe8939342824aa4f0c527435a5af669fdfd", size = 1005812, upload-time = "2026-12-25T08:02:23.629Z" },
+    { url = "https://files.pythonhosted.org/packages/a7/37/93082ba5aa8f517dabeb9eae8e06ac586efbb701f4056a77db26ef8e7ac5/psd_tools-1.29.0-cp315-cp315t-musllinux_1_2_aarch64.whl", hash = "sha256:9aed420bd2d25715f47543e57ac0223e9d5aa510505106579c993a5c9f14448a", size = 1973504, upload-time = "2026-12-25T08:02:24.778Z" },
+    { url = "https://files.pythonhosted.org/packages/61/17/800dd09e76e6023b7d5a0ad7cb7f0965668ea9ef04dbb9d5bf1e968834f2/psd_tools-1.29.0-cp315-cp315t-musllinux_1_2_x86_64.whl", hash = "sha256:3751d077eea4b057ab39d5fdce8fe1e6cb931ef5c34e305d6419ce13a96ef4bf", size = 2032340, upload-time = "2026-12-25T08:02:26.167Z" },
+    { url = "https://files.pythonhosted.org/packages/87/74/c178cbe3058347b0d4ccdd2768374cb64b1f664662a6de578bafaed772f2/psd_tools-1.29.0-cp315-cp315t-win_amd64.whl", hash = "sha256:7fe4aad76ec172dc7e64db1c3152d32359db3b50221577a5318d24c1752622cc", size = 778743, upload-time = "2026-12-25T08:02:27.458Z" },
+    { url = "https://files.pythonhosted.org/packages/65/0a/e8064021133c60711be0bf8816bf657595cf97bf7f3ec1ef99d6976aaebe/psd_tools-1.29.0-cp315-cp315t-win_arm64.whl", hash = "sha256:6b56fac19b762f1d1f799f8139d0c4550ffbcb38815a270e549e596b3fc69652", size = 937104, upload-time = "2026-12-25T08:02:28.58Z" },
 ]
 
 [[package]]

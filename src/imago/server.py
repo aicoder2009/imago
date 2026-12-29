@@ -165,7 +165,7 @@ def build_server(roots: list[Path]) -> MCPServer:
     @tool(destructive_hint=True)
     def export(
         project: ProjectPath,
-        path: Annotated[str, Field(description="ends in .png, .jpg, .webp or .tif")],
+        path: Annotated[str, Field(description="ends in .png, .jpg, .webp, .tif or .psd")],
         quality: Annotated[int, Field(ge=1, le=100)] = 92,
         width: Annotated[int | None, Field(gt=0, description="scale to fit; proportions are kept")] = None,
         height: Annotated[int | None, Field(gt=0)] = None,

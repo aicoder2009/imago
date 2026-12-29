@@ -79,7 +79,7 @@ def _parser() -> argparse.ArgumentParser:
 
     out = sub.add_parser("export", help="write the finished image")
     out.add_argument("project")
-    out.add_argument("output", help="a .jpg, .png, .webp or .tif file")
+    out.add_argument("output", help="a .jpg, .png, .webp, .tif or .psd file")
     _size_options(out)
     out.add_argument("--bits", type=int, default=8, choices=[8, 16], help="16 is for PNG and TIFF")
     out.add_argument("--enhance", action="store_true", help="when enlarging, keep edges crisp with a neural network")

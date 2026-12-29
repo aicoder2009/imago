@@ -168,7 +168,11 @@ class Editor:
     @staticmethod
     def _scale_effects(layer: m.Layer, k: float) -> None:
         for f in layer.filters:
-            if isinstance(f.filter, m.GaussianBlur | m.Sharpen):
+            if isinstance(f.filter, m.MotionBlur):
+                f.filter.length = min(max(f.filter.length * k, 1.01), 1000)
+            elif isinstance(f.filter, m.Median):
+                f.filter.radius = min(max(round(f.filter.radius * k), 1), 25)
+            elif isinstance(f.filter, m.GaussianBlur | m.Sharpen | m.HighPass):
                 f.filter.radius = min(max(f.filter.radius * k, 0.01), 250)
             elif isinstance(f.filter, m.Pixelate):
                 f.filter.size = min(max(f.filter.size * k, 2), 2000)

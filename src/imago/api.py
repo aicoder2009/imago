@@ -16,7 +16,7 @@ import numpy as np
 from PIL import Image, ImageCms, ImageOps
 from pydantic import ValidationError
 
-from . import cull, lut, raw, view
+from . import cull, lut, psd, raw, view
 from . import merge as merging
 from . import model as m
 from .develop import chosen_settings, develop, try_looks
@@ -26,7 +26,7 @@ from .ops import Editor, explain, parse_ops, run_ops
 from .render import layer_bounds, lone_photo
 from .store import Project, Workspace, read_photo
 
-PICTURES = {".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff"} | raw.EXTENSIONS
+PICTURES = {".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".psd"} | raw.EXTENSIONS
 FORMATS = {".png": "PNG", ".jpg": "JPEG", ".jpeg": "JPEG", ".webp": "WEBP", ".tif": "TIFF", ".tiff": "TIFF"}
 
 
@@ -401,11 +401,15 @@ class Imago:
     ) -> dict:
         p = self.project(project)
         target = self.workspace.resolve(path)
-        kind = FORMATS.get(target.suffix.lower())
-        if not kind:
-            raise ImagoError(f"unknown format '{target.suffix}'; use one of {', '.join(FORMATS)}")
+        layered = target.suffix.lower() == ".psd"
+        if not (layered or target.suffix.lower() in FORMATS):
+            raise ImagoError(f"unknown format '{target.suffix}'; use one of {', '.join(FORMATS)}, .psd")
         if target.exists() and not overwrite:
             raise ImagoError(f"'{path}' already exists; allow overwriting to replace it")
+        if layered:
+            if width or height or layers or bits == 16 or enhance:
+                raise ImagoError("a PSD is the whole project at its own size, in 8 bits")
+            return psd.save(p, p.state, target)
         if not 1 <= quality <= 100:
             raise ImagoError("quality is 1 to 100")
         state = Editor(p, self.workspace).isolated(layers) if layers else p.state
