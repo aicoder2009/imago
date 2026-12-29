@@ -50,7 +50,7 @@ def test_psd_keeps_layers_and_looks_the_same(app, doc, tmp_path):
     app.export("p.imago", "masked.psd")
     masked = psd_tools.PSDImage.open(tmp_path / "masked.psd")
     assert [x.has_mask() for x in masked] == [False, True, False]
-    app.export("p.imago", "flat.png")
+    app.export("p.imago", "flat.png", overwrite=True)
     saved = masked
     flat = np.asarray(Image.open(tmp_path / "flat.png").convert("RGB"), int)
     again = np.asarray(saved.composite().convert("RGB"), int)
