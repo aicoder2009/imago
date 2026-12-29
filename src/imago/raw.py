@@ -117,7 +117,13 @@ def _kelvin(raw) -> int | None:
     return round(k / 50) * 50 if 1500 < k < 25000 else None
 
 
-def _thumbnail(raw) -> Image.Image | None:
+def full_preview(path: Path) -> Image.Image | None:
+    """The camera's own JPEG inside a RAW file, at the size it was stored."""
+    with _opened(path) as raw:
+        return _thumbnail(raw, None)
+
+
+def _thumbnail(raw, side: int | None = 600) -> Image.Image | None:
     """The JPEG the camera stored next to the sensor data, upright."""
     try:
         thumb = raw.extract_thumb()
@@ -126,7 +132,8 @@ def _thumbnail(raw) -> Image.Image | None:
     if thumb.format == rawpy.ThumbFormat.JPEG:
         try:
             image = Image.open(io.BytesIO(thumb.data))
-            image.draft("RGB", (600, 600))  # Often full size, and nobody needs that much here.
+            if side:
+                image.draft("RGB", (side, side))  # Often full size, and nobody needs that much here.
             image.load()
         except OSError:
             return None

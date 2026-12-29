@@ -96,6 +96,16 @@ def _parser() -> argparse.ArgumentParser:
     many.add_argument("--skip-existing", action="store_true", help="continue a batch that was interrupted")
     _size_options(many)
 
+    sort = sub.add_parser("cull", help="find the soft, badly exposed and repeated photos in a shoot")
+    sort.add_argument("images", nargs="+", help="files, or quoted patterns such as 'shoot/*.CR2'")
+    sort.add_argument("--sheet", help="also save contact sheets here, labeled keep or check")
+
+    join = sub.add_parser("merge", help="make one picture from several: hdr, panorama or focus stack")
+    join.add_argument("kind", choices=["hdr", "panorama", "focus"])
+    join.add_argument("images", nargs="+", help="files or quoted patterns, in any order")
+    join.add_argument("--output", required=True, help="such as merged.tif; open it with create to edit on")
+    join.add_argument("--overwrite", action="store_true")
+
     ref = sub.add_parser("ops", help="list the edit ops, or the parameters of the ones you name")
     ref.add_argument("names", nargs="*")
     sub.add_parser("fonts", help="list installed fonts")
@@ -152,14 +162,22 @@ def _preview(app: Imago, project: str, info: dict, picture: Image.Image | None =
 def _batch(app: Imago, a: argparse.Namespace) -> dict:
     info, thumbs = app.batch_all(
         a.images, a.output, _read_ops(a.ops) if a.ops else None, a.look_from, a.format, a.quality, a.width, a.height,
-        a.overwrite, a.skip_existing, progress=lambda line: print(line, file=sys.stderr, flush=True),
+        a.overwrite, a.skip_existing, progress=_progress,
     )  # fmt: skip
     if a.sheet and thumbs:
-        target = app.workspace.resolve(a.sheet)
-        pages = [thumbs[i : i + SHEET] for i in range(0, len(thumbs), SHEET)]
-        names = [target if len(pages) == 1 else target.with_stem(f"{target.stem}-{n + 1}") for n in range(len(pages))]
-        info["sheets"] = [_save_jpeg(view.contact_sheet(p), n) for p, n in zip(pages, names, strict=True)]
+        info["sheets"] = _sheets(app, a.sheet, thumbs)
     return info
+
+
+def _sheets(app: Imago, path: str, thumbs: list) -> list[str]:
+    target = app.workspace.resolve(path)
+    pages = [thumbs[i : i + SHEET] for i in range(0, len(thumbs), SHEET)]
+    names = [target if len(pages) == 1 else target.with_stem(f"{target.stem}-{n + 1}") for n in range(len(pages))]
+    return [_save_jpeg(view.contact_sheet(p), n) for p, n in zip(pages, names, strict=True)]
+
+
+def _progress(line: str) -> None:
+    print(line, file=sys.stderr, flush=True)
 
 
 def install_skill(folders: list[Path]) -> list[str]:
@@ -249,6 +267,15 @@ def _run(a: argparse.Namespace) -> object:
             )
         case "batch":
             return _batch(app, a)
+        case "cull":
+            info, thumbs = app.cull(a.images, _progress)
+            if a.sheet and thumbs:
+                info["sheets"] = _sheets(app, a.sheet, thumbs)
+            return info
+        case "merge":
+            info, picture = app.merge(a.kind, a.images, a.output, a.overwrite)
+            preview = app.workspace.resolve(a.output).with_suffix(".preview.jpg")
+            return {"preview": _save_jpeg(picture, preview), **info}
         case "ops":
             return reference.details(a.names) if a.names else reference.overview()
         case "schema":

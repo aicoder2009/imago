@@ -16,7 +16,8 @@ import numpy as np
 from PIL import Image, ImageCms, ImageOps
 from pydantic import ValidationError
 
-from . import lut, raw, view
+from . import cull, lut, raw, view
+from . import merge as merging
 from . import model as m
 from .develop import chosen_settings, develop, try_looks
 from .enlarge import enlarge
@@ -92,6 +93,66 @@ class Imago:
             info["next_offset"] = offset + limit
         info["projects"] = sorted(p.name for p in where.iterdir() if (p / "project.json").is_file())
         return info, view.contact_sheet(thumbs) if thumbs else None
+
+    def cull(
+        self, images: list[str], progress: Callable[[str], None] = lambda line: None
+    ) -> tuple[dict, list[tuple[str, Image.Image]]]:
+        """Judge each photo for softness, exposure and near repeats. Reads originals and changes nothing."""
+        files = self._find(images)
+        photos, failed = [], []
+        for i, path in enumerate(files, 1):
+            try:
+                facts, thumb = _peek(path, self.workspace)
+                picture = raw.full_preview(path) if raw.is_raw(path) else None
+                picture = picture or read_photo_preview(path)
+                photos.append(
+                    {
+                        "file": path.name,
+                        "taken": facts.get("taken"),
+                        "blur": cull.blur(picture),
+                        "faults": cull.exposure(picture),
+                        "signature": cull.signature(picture),
+                        "thumb": thumb or view.fit_to(picture.convert("RGBA"), 600),
+                    }
+                )
+            except (ImagoError, OSError, ValueError) as e:
+                failed.append({"file": path.name, "error": str(e)})
+            progress(f"{i}/{len(files)} {path.name}")
+        photos.sort(key=lambda p: (p["taken"] or "", p["file"]))
+        report, thumbs = [], []
+        for members in cull.group(photos):
+            best = min(members, key=lambda i: (bool(photos[i]["faults"]), photos[i]["blur"]))
+            for i in members:
+                photo = photos[i]
+                notes = [*photo["faults"], *(["soft"] if photo["blur"] > cull.SOFT else [])]
+                if i != best:
+                    notes.append(f"near repeat of {photos[best]['file']}")
+                entry = {"file": photo["file"], "keep": i == best and not notes, "blur": photo["blur"]}
+                report.append(entry | ({"notes": notes} if notes else {}))
+                thumbs.append((f"{'keep' if entry['keep'] else 'check'}  {photo['file']}", photo["thumb"]))
+        info = {"photos": len(report), "keep": sum(e["keep"] for e in report), "report": report}
+        return info | ({"failed": failed} if failed else {}), thumbs
+
+    def merge(self, kind: str, images: list[str], output: str, overwrite: bool = False) -> tuple[dict, Image.Image]:
+        """One picture from several. RAW files are developed with their starting settings first."""
+        files = self._find(images)
+        target = self.workspace.resolve(output)
+        if target.suffix.lower() not in FORMATS:
+            raise ImagoError(f"unknown format '{target.suffix}'; use one of {', '.join(FORMATS)}")
+        if target in files or (target.exists() and not overwrite):
+            raise ImagoError(f"'{output}' already exists; pick another name")
+        pictures, exif = [], None
+        for path in files:
+            with tempfile.TemporaryDirectory() as scratch:
+                photo = read_photo(path)
+                state = m.State(width=photo.width, height=photo.height)
+                p = Project.create(Path(scratch).resolve() / "p", state, "open", photo)
+                pictures.append(np.asarray(p.render().convert("RGB")))
+                exif = exif or _exif(p.state)
+            gc.collect()
+        joined = Image.fromarray(merging.merge(kind, pictures)).convert("RGBA")
+        report = _save(joined, target, 95, None, None, "#ffffff", exif)
+        return {"merged": [f.name for f in files], **report}, view.fit_to(joined, 1024)
 
     def batch(
         self,
@@ -354,6 +415,16 @@ class Imago:
         if bits == 16:
             return _export_16_bit(p, state, target, width, height)
         return _save(p.render(state), target, quality, width, height, background, _exif(state), enhance)
+
+
+def read_photo_preview(path: Path) -> Image.Image:
+    """An ordinary picture as it is, or a RAW file developed, when it holds no preview of its own."""
+    photo = read_photo(path)
+    if photo.pixels:
+        return photo.pixels
+    return Image.fromarray(
+        np.rint(np.clip(photo.linear * 2**photo.shot.baseline, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)
+    )
 
 
 def _exif(state: m.State) -> bytes | None:
