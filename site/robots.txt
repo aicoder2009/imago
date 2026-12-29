@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://useimago.vercel.app/sitemap.xml
